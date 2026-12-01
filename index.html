@@ -31,13 +31,18 @@
   }
   @keyframes drift { to { transform: translate(28px, -36px) scale(1.15); } }
   #bg, #fx, #pics { position: fixed; inset: 0; pointer-events: none; }
-  #pics { overflow: hidden; }
+  #pics { overflow: hidden; z-index: 20; }
   .pic {
-    position: absolute; left: 50%; top: 50%; width: 27vw; max-width: 165px; aspect-ratio: 3 / 4; object-fit: cover;
+    position: absolute; left: 50%; top: 50%; aspect-ratio: 3 / 4; object-fit: cover;
     border: 5px solid #fff; border-radius: 4px; background: #fff; opacity: 0; will-change: transform, opacity;
     box-shadow: 0 10px 26px rgba(0,0,0,.5), 0 0 26px rgba(255,90,150,.45);
-    transform: translate(-50%, -50%) scale(.15) rotate(0deg);
-    transition: transform .85s cubic-bezier(.16,.9,.3,1.12), opacity .5s ease;
+    transform: translate(calc(-50% + var(--tx)), calc(-50% + var(--ty))) rotate(var(--rot)) scale(1);
+    animation: picpop .62s cubic-bezier(.2,.9,.3,1) both;
+  }
+  @keyframes picpop {
+    0%   { opacity: 0; transform: translate(calc(-50% + var(--tx)), calc(-50% + var(--ty))) rotate(calc(var(--rot) - 32deg)) scale(.1); }
+    55%  { opacity: 1; transform: translate(calc(-50% + var(--tx)), calc(-50% + var(--ty))) rotate(calc(var(--rot) + 5deg)) scale(1.2); }
+    100% { opacity: 1; transform: translate(calc(-50% + var(--tx)), calc(-50% + var(--ty))) rotate(var(--rot)) scale(1); }
   }
   #bg { overflow: hidden; }
   .heart {
@@ -133,6 +138,8 @@
     -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
     box-shadow: 0 0 60px rgba(255,80,140,.35), inset 0 0 30px rgba(255,140,185,.12);
   }
+  #card { animation: cardIn .9s ease .85s both; }
+  @keyframes cardIn { from { opacity: 0; transform: scale(.93); } to { opacity: 1; transform: none; } }
   #card > * { animation: rise2 .9s cubic-bezier(.2,.8,.3,1) both; }
   #card > *:nth-child(2) { animation-delay: .4s; }
   #card > *:nth-child(3) { animation-delay: .9s; }
@@ -161,7 +168,6 @@
   <div class="bokeh" style="left:10%;bottom:-8%;width:50vw;height:50vw;background:radial-gradient(circle,#ff8fb8,rgba(255,143,184,0) 70%);animation-duration:16s;opacity:.4"></div>
 </div>
 <div id="bg"></div>
-<div id="pics"></div>
 <div id="stage">
   <div id="top">♡ חצי שנה שלנו ♡</div>
   <div id="photoWrap"><div id="halo"></div><img id="photo" src="photo.jpg" alt=""></div>
@@ -179,6 +185,7 @@
     </div>
   </div>
 </div>
+<div id="pics"></div>
 <canvas id="fx"></canvas>
 <div id="flash"></div>
 
@@ -328,30 +335,88 @@
     }
   }
 
-  // photos pop out of the explosion and scatter all over the screen, then fade, forever
+  // ---------- photos ----------
+  // phase 1: one photo pops every ~second, lands where it will not cover the text, and stays
+  // phase 2 (after the reading time): photos pour in everywhere until the whole screen is full
+  var PHASE2_AT = 24000;   // ms after the explosion = reading time
+  function textRects() {
+    var rs = [], card = document.getElementById('card');
+    [].forEach.call(card.querySelectorAll('h1,p,img'), function (el) {
+      if (el.tagName === 'IMG') { rs.push(el.getBoundingClientRect()); return; }
+      var rg = document.createRange(); rg.selectNodeContents(el);
+      [].forEach.call(rg.getClientRects(), function (r) { if (r.width > 2) rs.push(r); });
+    });
+    return rs;
+  }
+  function overlapArea(a, b) {
+    var w = Math.min(a.r, b.r) - Math.max(a.l, b.l), h = Math.min(a.b, b.b) - Math.max(a.t, b.t);
+    return (w > 0 && h > 0) ? w * h : 0;
+  }
   function startPics() {
     if (!PHOTOS.length) return;
-    var order = [], live = 0;
-    function next() {
-      if (!order.length) { order = PHOTOS.slice().sort(function () { return Math.random() - .5; }); }
+    var order = [];
+    function nextSrc() {
+      if (!order.length) order = PHOTOS.slice().sort(function () { return Math.random() - .5; });
       return order.pop();
     }
-    function spawn(isBurst) {
-      if (!isBurst && live >= 8) return;
-      if (!isBurst) live++;
+    var baseW = Math.min(165, W * 0.27), placed = [];
+    function place(cx, cy, w, rotMax, src) {
       var im = document.createElement('img');
-      im.className = 'pic'; im.src = next(); im.alt = '';
-      var tx = (Math.random() - 0.5) * W * 0.78, ty = (Math.random() - 0.5) * H * 0.8, rot = (Math.random() - 0.5) * 34;
+      im.className = 'pic'; im.src = src || nextSrc(); im.alt = '';
+      im.style.width = w + 'px';
+      im.style.setProperty('--tx', (cx - W / 2) + 'px');
+      im.style.setProperty('--ty', (cy - H / 2) + 'px');
+      im.style.setProperty('--rot', ((Math.random() - 0.5) * 2 * rotMax) + 'deg');
       pics.appendChild(im);
-      requestAnimationFrame(function () { requestAnimationFrame(function () {
-        im.style.opacity = 1;
-        im.style.transform = 'translate(calc(-50% + ' + tx + 'px), calc(-50% + ' + ty + 'px)) rotate(' + rot + 'deg) scale(1)';
-      }); });
-      setTimeout(function () { im.style.opacity = 0; }, 3300 + Math.random() * 900);
-      setTimeout(function () { im.remove(); if (!isBurst) live--; }, 4600);
+      burst(cx, cy, 9, 230, 220, 0.8);
+      if (navigator.vibrate) { try { navigator.vibrate(12); } catch (_) {} }
     }
-    var burstN = 0, bt = setInterval(function () { spawn(true); if (++burstN >= 16) clearInterval(bt); }, 85);
-    setInterval(function () { spawn(false); }, 600);
+    // ---- phase 1
+    var texts = [], t1;
+    function spot() {
+      var scales = [1, .82, .66], best = null;
+      for (var si = 0; si < scales.length; si++) {
+        var w = baseW * scales[si], h = w * 4 / 3, pad = 12;
+        for (var k = 0; k < 45; k++) {
+          var cx = w * 0.35 + Math.random() * (W - w * 0.7), cy = h * 0.35 + Math.random() * (H - h * 0.7);
+          var me = { l: cx - w / 2 - pad, r: cx + w / 2 + pad, t: cy - h / 2 - pad, b: cy + h / 2 + pad };
+          var bad = 0, i2;
+          for (i2 = 0; i2 < texts.length; i2++) {
+            var tr = texts[i2];
+            bad += overlapArea(me, { l: tr.left - 8, r: tr.right + 8, t: tr.top - 22, b: tr.bottom + 22 });
+          }
+          var crowd = 0;
+          for (i2 = 0; i2 < placed.length; i2++) crowd += overlapArea(me, placed[i2]) / (w * h);
+          var score = bad * 50 + crowd * 400 - si * 5;
+          if (!best || score < best.score) best = { score: score, cx: cx, cy: cy, w: w, rect: me, bad: bad };
+          if (bad === 0 && crowd < 0.3) return best;
+        }
+      }
+      return best;
+    }
+    function phase1() {
+      texts = textRects();
+      var sp = spot();
+      if (sp) { place(sp.cx, sp.cy, sp.w, 16); placed.push(sp.rect); }
+    }
+    var n1 = 0;
+    setTimeout(function () {
+      phase1();
+      t1 = setInterval(function () { phase1(); if (++n1 > 40) clearInterval(t1); }, 1100);
+    }, 500);
+    // ---- phase 2: fill the whole screen
+    setTimeout(function () {
+      clearInterval(t1);
+      var sz = baseW * 1.05, cols = Math.ceil(W / (sz * 0.72)), rows = Math.ceil(H / (sz * 1.33 * 0.66)), cells = [];
+      for (var r = 0; r < rows; r++) for (var c = 0; c < cols; c++) cells.push([c, r]);
+      cells.sort(function () { return Math.random() - .5; });
+      var i = 0, t2 = setInterval(function () {
+        if (i >= cells.length) { clearInterval(t2); return; }
+        var cell = cells[i++];
+        var cx = (cell[0] + 0.5) * W / cols + (Math.random() - .5) * 26, cy = (cell[1] + 0.5) * H / rows + (Math.random() - .5) * 26;
+        place(cx, cy, sz * (0.95 + Math.random() * 0.3), 20);
+      }, 120);
+    }, PHASE2_AT);
   }
 
   function explode() {
@@ -365,8 +430,8 @@
     burst(cx, cy, 70, 300, 120, 2.7);
     if (navigator.vibrate) { try { navigator.vibrate([60, 40, 140]); } catch (_) {} }
     barBox.style.opacity = 0;
-    setTimeout(startPics, 120);
-    setTimeout(function () { greeting.classList.add('show'); }, 900);
+    greeting.classList.add('show');
+    startPics();
     var n = 0, t = setInterval(function () {
       burst(Math.random() * W, H * 0.95, 12, 420, 210, 2.5);
       if (++n > 8) clearInterval(t);
