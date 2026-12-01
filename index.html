@@ -90,6 +90,16 @@
   .toss { opacity: 0; }
   #love { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 9; }
   .lv { position: absolute; left: 0; top: 0; line-height: 1; white-space: nowrap; will-change: transform, opacity; }
+  .gh { position: absolute; left: 0; top: 0; background-size: contain; background-repeat: no-repeat; will-change: transform, opacity;
+    filter: drop-shadow(0 0 6px rgba(255,90,160,.85)); }
+  .rp { position: absolute; left: 0; top: 0; width: 80px; height: 80px; margin: -40px 0 0 -40px; border-radius: 50%; will-change: transform, opacity;
+    border: 2px solid rgba(255,214,232,.95); box-shadow: 0 0 18px rgba(255,90,160,.9), inset 0 0 14px rgba(255,140,190,.6); }
+  .wd { position: absolute; left: 0; top: 0; white-space: nowrap; font-weight: 800; letter-spacing: .02em; will-change: transform, opacity;
+    background: linear-gradient(180deg, #ffffff 10%, #ffd6e6 55%, #ff86b4 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
+    filter: drop-shadow(0 0 10px rgba(255,70,150,.95)) drop-shadow(0 2px 3px rgba(90,0,40,.6)); }
+  .ms { position: fixed; left: 50%; top: 22%; z-index: 12; white-space: nowrap; font-weight: 900; font-size: clamp(30px, 9vw, 44px); pointer-events: none;
+    background: linear-gradient(180deg, #fff 0%, #ffe0ec 45%, #ff5c9a 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
+    filter: drop-shadow(0 0 16px rgba(255,60,140,1)) drop-shadow(0 3px 5px rgba(80,0,40,.7)); }
   .lw { font-weight: 800; color: #fff; padding: 4px 11px; border-radius: 99px; background: rgba(255,60,130,.55); border: 1px solid rgba(255,220,235,.7); box-shadow: 0 0 16px rgba(255,80,150,.7); text-shadow: 0 1px 4px rgba(120,0,50,.7); }
   #mute { position: fixed; top: calc(env(safe-area-inset-top) + 10px); left: 10px; z-index: 60; width: 38px; height: 38px; border-radius: 50%;
     border: 1px solid rgba(255,205,225,.55); background: rgba(40,6,28,.35); color: #fff; font-size: 17px; cursor: pointer; padding: 0; opacity: 0; pointer-events: none; transition: opacity .6s ease; }
@@ -272,8 +282,8 @@
 
 <script>
 (function () {
-  var TAP = 7;        // % per tap
-  var DECAY = 8;      // % lost per second once she started
+  var TAP = 6;        // % per tap  (~25-30 quick taps; slower tapping still gets there)
+  var DECAY = 12;     // % lost per second once she started
   var photo = document.getElementById('photo');
   var halo = document.getElementById('halo');
   var bar = document.getElementById('bar');
@@ -413,7 +423,7 @@
   // ---------- love pops on every tap ----------
   var loveEl = document.getElementById('love');
   var LOVE = ['\u{1F497}', '\u{1F495}', '\u{1F496}', '❤️', '\u{1F48C}', '\u{1F339}', '\u{1F618}', '✨', '\u{1F49E}', '\u{1F970}', '\u{1F48B}', '\u{1F98B}'];
-  var WORDS = ['אוהב אותך', 'מתגעגע', 'יפה שלי', 'אהבה שלי', 'את הכל בשבילי', 'חיבוק ענק', 'המון המון', 'שלי ❤️', 'חצי שנה!'];
+  var WORDS = ['אוהב אותך', 'מתגעגע', 'יפה שלי', 'אהבה שלי', 'את הכל בשבילי', 'חיבוק ענק', 'המון המון', 'שלי ♥', 'חצי שנה!', 'רק את', 'לנצח'];
   function lovePop(x, y, word) {
     if (loveEl.childElementCount > 34) return;
     var el = document.createElement('div');
@@ -431,12 +441,67 @@
     ], { duration: 1100 + Math.random() * 700, easing: 'ease-out' });
     an.onfinish = function () { el.remove(); };
   }
-  function loveBurst(x, y, level) {
-    var n = 2 + Math.round(level * 3);
-    for (var i = 0; i < n; i++) lovePop(x + (Math.random() - .5) * 40, y + (Math.random() - .5) * 30);
-    if (Math.random() < 0.35 + level * 0.3) lovePop(x, y - 20, WORDS[Math.floor(Math.random() * WORDS.length)]);
-    for (var j = 0; j < 1 + Math.round(level * 2); j++) bgHeart();
+  var tapN = 0, lastWordAt = 0, msShown = {};
+  var HC = ['#ff2d6f', '#ff4d8d', '#ff7aa8', '#ffa8c8', '#ffd1e3', '#ffffff', '#ff5c9a'];
+  function fxAnim(el, kf, dur, ease) { loveEl.appendChild(el); el.animate(kf, { duration: dur, easing: ease || 'cubic-bezier(.2,.7,.3,1)', fill: 'forwards' }).onfinish = function () { el.remove(); }; }
+  function ripple(x, y, big) {
+    var r = document.createElement('div'); r.className = 'rp';
+    fxAnim(r, [{ opacity: .95, transform: 'translate(' + x + 'px,' + y + 'px) scale(.15)' }, { opacity: 0, transform: 'translate(' + x + 'px,' + y + 'px) scale(' + (big ? 3.4 : 1.9) + ')' }], big ? 900 : 620, 'cubic-bezier(.1,.7,.3,1)');
   }
+  function glossyHeart(x, y, level) {
+    var h = document.createElement('div'); h.className = 'gh';
+    var sz = 14 + Math.random() * (16 + level * 18); h.style.width = sz + 'px'; h.style.height = sz * .92 + 'px';
+    h.style.backgroundImage = heartURI(HC[Math.floor(Math.random() * HC.length)]);
+    var ang = -Math.PI / 2 + (Math.random() - .5) * 2.1, sp = 70 + Math.random() * (90 + level * 110);
+    var mx = Math.cos(ang) * sp, my = Math.sin(ang) * sp, rot = (Math.random() - .5) * 70, sway = (Math.random() - .5) * 50;
+    var T = function (px, py, sc, r) { return 'translate(' + (x + px - sz / 2).toFixed(1) + 'px,' + (y + py - sz / 2).toFixed(1) + 'px) rotate(' + r.toFixed(1) + 'deg) scale(' + sc + ')'; };
+    fxAnim(h, [
+      { opacity: 0, transform: T(0, 0, .2, 0) },
+      { opacity: 1, offset: .15, transform: T(mx * .55, my * .55, 1.15, rot * .4) },
+      { opacity: .95, offset: .55, transform: T(mx + sway, my - 40, 1, rot) },
+      { opacity: 0, transform: T(mx - sway * .6, my - 120, .7, rot * 1.3) }
+    ], 1300 + Math.random() * 700);
+  }
+  function floatWord(x, y, txt, size) {
+    var w = document.createElement('div'); w.className = 'wd'; w.textContent = txt; w.style.fontSize = size + 'px';
+    loveEl.appendChild(w);
+    var ww = w.offsetWidth || size * txt.length * .55, wh = size * 1.2;
+    var cx = Math.max(ww / 2 + 14, Math.min(W - ww / 2 - 14, x)), cy = Math.max(wh + 60, y - 70);
+    var T = function (dy, sc) { return 'translate(' + (cx - ww / 2).toFixed(1) + 'px,' + (cy - wh / 2 + dy).toFixed(1) + 'px) scale(' + sc + ')'; };
+    w.animate([
+      { opacity: 0, transform: T(18, .55) },
+      { opacity: 1, offset: .16, transform: T(0, 1.12) },
+      { opacity: 1, offset: .26, transform: T(-6, 1) },
+      { opacity: 1, offset: .7, transform: T(-46, 1) },
+      { opacity: 0, transform: T(-80, .96) }
+    ], { duration: 1900, easing: 'ease-out', fill: 'forwards' }).onfinish = function () { w.remove(); };
+  }
+  function milestone(txt) {
+    var m = document.createElement('div'); m.className = 'ms'; m.textContent = txt; document.body.appendChild(m);
+    m.animate([
+      { opacity: 0, transform: 'translate(-50%,-50%) scale(.4)' },
+      { opacity: 1, offset: .18, transform: 'translate(-50%,-50%) scale(1.15)' },
+      { opacity: 1, offset: .3, transform: 'translate(-50%,-50%) scale(1)' },
+      { opacity: 1, offset: .75, transform: 'translate(-50%,-56%) scale(1.02)' },
+      { opacity: 0, transform: 'translate(-50%,-65%) scale(1.1)' }
+    ], { duration: 1500, easing: 'ease-out', fill: 'forwards' }).onfinish = function () { m.remove(); };
+    burst(W / 2, H * .22, 22, 230, 160, 1.3);
+  }
+  function loveBurst(x, y, level) {
+    tapN++;
+    if (loveEl.childElementCount < 40) {
+      ripple(x, y, false);
+      var n = 3 + Math.round(level * 4);
+      for (var i = 0; i < n; i++) glossyHeart(x, y, level);
+      var now = performance.now();
+      if (tapN % 3 === 0 && now - lastWordAt > 650) { lastWordAt = now; floatWord(x, y, WORDS[Math.floor(Math.random() * WORDS.length)], 20 + level * 10); }
+    }
+    if (level >= .3 && !msShown.a) { msShown.a = 1; milestone('יאללה! ♥'); }
+    if (level >= .6 && !msShown.b) { msShown.b = 1; milestone('עוד קצת...'); }
+    if (level >= .85 && !msShown.c) { msShown.c = 1; milestone('כמעט!!'); }
+    if (tapN % 2 === 0) bgHeart();
+  }
+
 
   // ---------- music (original loop, starts on the first tap) ----------
   // if the owner drops a file named song.mp3 next to this page it plays instead (whole song, looped); otherwise the built-in loop
