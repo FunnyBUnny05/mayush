@@ -520,28 +520,55 @@
 
   // ---------- music (original loop, starts on the first tap) ----------
   // if the owner drops a file named song.mp3 next to this page it plays instead (whole song, looped); otherwise the built-in loop
-  var custom = true, musicOn = false, SONG_URL = 'song.mp3?t=' + Date.now(), song = new Audio(SONG_URL); song.loop = false; song.preload = 'auto';
-  var START = 5;   // the first seconds of the track are near-silent
-  function toStart() { try { song.currentTime = START; } catch (_) {} }
-  song.addEventListener('loadedmetadata', function () { if (song.currentTime < START) toStart(); });
-  song.addEventListener('ended', function () { toStart(); if (musicOn) song.play().catch(function () {}); });
+  // playlist: each track crossfades into the next during its last XF seconds, forever
+  var XF = 5, stamp = '?t=' + Date.now(), musicOn = false, xfading = false, cur = 0;
+  var TRACKS = [{ url: 'song.mp3', start: 5 }, { url: 'song1.mp3', start: 0 }];
+  TRACKS.forEach(function (t, i) {
+    t.el = new Audio(); t.el.preload = i === 0 ? 'auto' : 'metadata'; t.el.src = t.url + stamp; t.g = null;
+    t.el.addEventListener('loadedmetadata', function () { if (t.el.currentTime < t.start && (i !== cur || !musicOn)) seekStart(t); });
+    t.el.addEventListener('ended', function () { if (i === cur && musicOn && !xfading) crossfade(); });   // safety net if the timer missed it
+  });
+  var song = TRACKS[0].el;
+  function seekStart(t) { try { t.el.currentTime = t.start; } catch (_) {} }
+  function playEl(el) { var pr = el.play(); if (pr && pr.catch) pr.catch(function () {}); return pr; }
+  function ramp(t, v, sec) {
+    if (t.g) { var n = actx.currentTime; t.g.gain.cancelScheduledValues(n); t.g.gain.setValueAtTime(t.g.gain.value, n); t.g.gain.linearRampToValueAtTime(v, n + sec); }
+    else { var from = t.el.volume, k = 0, steps = Math.max(1, Math.round(sec * 10)); clearInterval(t.vt);
+      t.vt = setInterval(function () { k++; t.el.volume = Math.max(0, Math.min(1, from + (v - from) * k / steps)); if (k >= steps) clearInterval(t.vt); }, 100); }
+  }
+  function crossfade() {
+    xfading = true;
+    var C = TRACKS[cur], ni = (cur + 1) % TRACKS.length, N = TRACKS[ni];
+    if (N.g) N.g.gain.value = 0; else N.el.volume = 0;
+    seekStart(N); playEl(N.el);
+    ramp(N, 1, XF); ramp(C, 0, XF);
+    cur = ni; song = N.el; primed = false;
+    setTimeout(function () { C.el.pause(); seekStart(C); xfading = false; }, XF * 1000 + 300);
+  }
+  setInterval(function () {
+    var t = TRACKS[cur], d = t.el.duration;
+    if (musicOn && !xfading && !t.el.paused && d && isFinite(d) && t.el.currentTime >= d - XF) crossfade();
+  }, 200);
 
   var muteBtn = document.getElementById('mute'), muted = false, actx = null, gain = null, LOUD = 0.7;
   function setupAudio() {
     if (actx) return;
     try {
       var AC = window.AudioContext || window.webkitAudioContext;
-      actx = new AC(); gain = actx.createGain(); gain.gain.value = 0;
-      var src = actx.createMediaElementSource(song); src.connect(gain); gain.connect(actx.destination);
-      // two meters on the untouched signal (before the fade/mute gain): bass for the beat, full band for build-ups
-      var lp = actx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 150; src.connect(lp);
+      actx = new AC(); gain = actx.createGain(); gain.gain.value = 0; gain.connect(actx.destination);
+      // two meters on the untouched signal (before fades/mute): bass for the beat, full band for build-ups
+      var lp = actx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 150;
       anLow = actx.createAnalyser(); anLow.fftSize = 512; lp.connect(anLow);
-      an = actx.createAnalyser(); an.fftSize = 1024; src.connect(an);
+      an = actx.createAnalyser(); an.fftSize = 1024;
+      TRACKS.forEach(function (t, i) {
+        var src = actx.createMediaElementSource(t.el); t.g = actx.createGain(); t.g.gain.value = i === cur ? 1 : 0;
+        src.connect(t.g); t.g.connect(gain); src.connect(lp); src.connect(an);
+      });
       fbuf = new Float32Array(anLow.fftSize); tbuf = new Float32Array(an.fftSize);
-    } catch (_) { actx = null; gain = null; }
+    } catch (_) { actx = null; gain = null; TRACKS.forEach(function (t) { t.g = null; }); }
   }
   // ---------- effects that follow the music ----------
-  var an = null, anLow = null, fbuf, tbuf, primed = false, musicT0 = 0, lastT = 0, avgLow = 0, shortR = 0, longR = 0, lastBeat = 0, lastDrop = 0, beatN = 0;
+  var an = null, anLow = null, fbuf, tbuf, primed = false, slowLow = 0, musicT0 = 0, lastT = 0, avgLow = 0, shortR = 0, longR = 0, lastBeat = 0, lastDrop = 0, beatN = 0;
   var BIG = ['אני אוהב אותך', 'אהבת חיי', 'שרוף עלייך', 'בובה שלי', 'אוהב עד הכוכב הכי רחוק', 'מתגעגע עד אין סוף', 'את הכל בשבילי', 'נשמה שלי', 'לנצח שלך'];
   var bigOrder = [];
   function pulse_() {
@@ -580,46 +607,53 @@
     if (!an || !anLow || !musicOn) return;
     requestAnimationFrame(beatLoop);
     var dt = lastT ? Math.min(.1, (now - lastT) / 1000) : .016; lastT = now;
-    if (song.paused || document.hidden) return;
+    if (song.paused || document.hidden || xfading) return;
     if (!anLow.getFloatTimeDomainData) return;
     anLow.getFloatTimeDomainData(fbuf); an.getFloatTimeDomainData(tbuf);
     var sl = 0, sq = 0, i;
     for (i = 0; i < fbuf.length; i++) sl += fbuf[i] * fbuf[i];
     for (i = 0; i < tbuf.length; i += 2) sq += tbuf[i] * tbuf[i];
     var low = Math.sqrt(sl / fbuf.length), r = Math.sqrt(sq / (tbuf.length / 2));
-    if (!primed) { primed = true; avgLow = low; shortR = r; longR = r; }
+    if (!primed) { primed = true; avgLow = low; slowLow = low; shortR = r; longR = r; }
+    slowLow += (low - slowLow) * (1 - Math.exp(-dt / 8));
     avgLow += (low - avgLow) * (1 - Math.exp(-dt / .8));
     shortR += (r - shortR) * (1 - Math.exp(-dt / .25));
     longR += (r - longR) * (1 - Math.exp(-dt / 3));
     if (now - musicT0 < 2500) return;
-    if (low > avgLow * 1.45 && low > .05 && now - lastBeat > 340) { lastBeat = now; beatFx(); }
+    if (low > avgLow * 1.45 && low > Math.max(.008, slowLow * .9) && now - lastBeat > 340) { lastBeat = now; beatFx(); }
     if (shortR > longR * 1.3 && shortR > .08 && now - lastDrop > 6000) { lastDrop = now; dropFx(); }
   }
   function fadeTo(v, sec) {
     if (gain) { var t = actx.currentTime; gain.gain.cancelScheduledValues(t); gain.gain.setValueAtTime(gain.gain.value, t); gain.gain.linearRampToValueAtTime(v, t + sec); }
-    else { song.volume = Math.min(1, v); song.muted = v === 0; }
+    else TRACKS.forEach(function (t) { t.el.muted = v === 0; if (t === TRACKS[cur]) ramp(t, Math.min(1, v), sec); });
   }
   function kickMusic() {
     if (actx && actx.state === 'suspended') actx.resume();
-    if (musicOn && song.paused && !document.hidden) { var pr = song.play(); if (pr && pr.catch) pr.catch(function () {}); }
+    if (musicOn && song.paused && !document.hidden) playEl(song);
   }
   function startMusic() {
     musicOn = true;
-    if (!song.getAttribute('src')) { song.src = SONG_URL; }
     setupAudio();
     if (actx && actx.state === 'suspended') actx.resume();
-    if (!gain) song.volume = 0;
-    if (song.readyState >= 1 && song.currentTime < START) toStart();
-    var pr = song.play(); if (pr && pr.catch) pr.catch(function () {});
+    var T = TRACKS[0];
+    if (!gain) T.el.volume = 0;
+    if (T.el.readyState >= 1 && T.el.currentTime < T.start) seekStart(T);
+    playEl(T.el);
+    // phones only let a page start audio inside a tap: unlock the other tracks now (silently) so the crossfade can start them later
+    TRACKS.forEach(function (t, i) {
+      if (!i) return; t.el.preload = 'auto';
+      if (t.g) t.g.gain.value = 0; else t.el.volume = 0;
+      var pr = t.el.play(); if (pr && pr.then) pr.then(function () { if (TRACKS[cur] !== t) { t.el.pause(); seekStart(t); } }).catch(function () {});
+    });
     fadeTo(muted ? 0 : LOUD, 4);
-    musicT0 = performance.now(); requestAnimationFrame(beatLoop);                      // starts almost silent and swells over ~6s
+    musicT0 = performance.now(); requestAnimationFrame(beatLoop);
     setTimeout(function () { muteBtn.classList.add('on'); }, 1200);
   }
   muteBtn.addEventListener('pointerdown', function (e) {
     e.stopPropagation(); muted = !muted; fadeTo(muted ? 0 : LOUD, 0.6); muteBtn.textContent = muted ? '\u{1F507}' : '\u266b';
   });
   document.addEventListener('visibilitychange', function () {
-    if (document.hidden) song.pause(); else if (musicOn) { kickMusic(); }
+    if (document.hidden) TRACKS.forEach(function (t) { t.el.pause(); }); else if (musicOn) { kickMusic(); }
   });
 
   var lastEgg = 0;
