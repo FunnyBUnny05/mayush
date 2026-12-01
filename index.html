@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>💗</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none;
+    touch-action: manipulation; user-select: none; -webkit-user-select: none;
+    font-family: "Segoe UI", "Arial Hebrew", Arial, sans-serif; color: #fff;
+    background: radial-gradient(ellipse at 50% 30%, #5a1236 0%, #2a0a1e 55%, #12040d 100%);
+  }
+  #stage { position: fixed; inset: 0; height: 100vh; height: 100dvh; }
+  #hint {
+    position: absolute; top: calc(env(safe-area-inset-top) + 6vh); left: 0; right: 0;
+    font-size: clamp(22px, 6.4vw, 34px); font-weight: 800; text-align: center;
+    text-shadow: 0 0 18px #ff4d8d; padding: 0 12px;
+  }
+  #hint span { display: inline-block; animation: beat .9s ease-in-out infinite; }
+  @keyframes beat { 50% { transform: scale(1.08); } }
+  #photoWrap {
+    position: absolute; left: 50%; top: 50%; width: 0; height: 0;
+  }
+  #photo {
+    position: absolute; left: 0; top: 0; display: block;
+    width: 52vw; max-height: 38dvh; max-height: 38vh; object-fit: cover;
+    border-radius: 18px; border: 3px solid rgba(255,255,255,.88);
+    box-shadow: 0 0 40px 6px rgba(255,77,141,.6);
+    transform: translate(-50%, -50%);
+    will-change: transform; pointer-events: none;
+  }
+  #barBox {
+    position: absolute; left: 50%; transform: translateX(-50%);
+    bottom: calc(env(safe-area-inset-bottom) + 6vh);
+    width: min(70vw, 340px); height: 14px; border-radius: 99px;
+    background: rgba(255,255,255,.15); overflow: hidden;
+    border: 1px solid rgba(255,255,255,.3);
+  }
+  #bar { height: 100%; width: 0%; background: linear-gradient(90deg, #ff7aa8, #ff2d6f); border-radius: 99px; }
+  #bg, #fx { position: fixed; inset: 0; pointer-events: none; }
+  #bg { overflow: hidden; }
+  .heart {
+    position: absolute; bottom: -40px; opacity: 0;
+    animation: rise linear forwards; will-change: transform, opacity;
+  }
+  @keyframes rise {
+    0% { transform: translateY(0) rotate(0deg); opacity: 0; }
+    10% { opacity: .85; }
+    100% { transform: translateY(-115vh) rotate(25deg); opacity: 0; }
+  }
+  #flash { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
+  #flash.go { animation: flash .7s ease-out; }
+  @keyframes flash { 0% { opacity: .95; } 100% { opacity: 0; } }
+  #greeting {
+    position: absolute; inset: 0; display: none; flex-direction: column;
+    align-items: center; justify-content: center; text-align: center;
+    padding: 0 6vw; line-height: 1.5; font-size: clamp(16px, 4.4vw, 21px); gap: 1.4vh;
+  }
+  #greeting.show { display: flex; }
+  #greeting > * { animation: pop .8s ease-out both; }
+  #greeting > *:nth-child(2) { animation-delay: .35s; }
+  #greeting > *:nth-child(3) { animation-delay: .7s; }
+  #greeting > *:nth-child(4) { animation-delay: 1.05s; }
+  #greeting > *:nth-child(5) { animation-delay: 1.4s; }
+  #greeting img {
+    width: 36vw; max-height: 22dvh; max-height: 22vh; object-fit: cover; border-radius: 16px;
+    border: 3px solid rgba(255,255,255,.88); box-shadow: 0 0 30px 4px rgba(255,77,141,.6);
+  }
+  #greeting h1 { margin: 0; font-size: clamp(30px, 9vw, 44px); text-shadow: 0 0 22px #ff4d8d; }
+  #greeting p { margin: 0; }
+  @keyframes pop { 0% { opacity: 0; transform: scale(.7); } 100% { opacity: 1; transform: scale(1); } }
+</style>
+</head>
+<body>
+<div id="bg"></div>
+<div id="stage">
+  <div id="hint"><span>תלחצי על התמונה כמה שיותר מהר 💗</span></div>
+  <div id="photoWrap"><img id="photo" src="photo.jpg" alt=""></div>
+  <div id="barBox"><div id="bar"></div></div>
+  <div id="greeting">
+    <img src="photo.jpg" alt="">
+    <h1>חצי שנה ❤️</h1>
+    <p>חצי שנה ביחד, ועדיין אף אחד מאיתנו לא למד לצלם סלפי.<br>ודווקא בתמונה הזאת אהבתי אותך הכי הרבה.</p>
+    <p>סליחה שאני לא לידך הלילה. הצבא תפס אותך, אבל הלב שלי כבר אצלך.</p>
+    <p>אוהב אותך. ועוד הרבה חצי שנים 💗</p>
+  </div>
+</div>
+<canvas id="fx"></canvas>
+<div id="flash"></div>
+
+<script>
+(function () {
+  var TAP = 7;        // % per tap
+  var DECAY = 8;      // % lost per second once she started
+  var photo = document.getElementById('photo');
+  var bar = document.getElementById('bar');
+  var hint = document.getElementById('hint');
+  var barBox = document.getElementById('barBox');
+  var greeting = document.getElementById('greeting');
+  var flash = document.getElementById('flash');
+  var bg = document.getElementById('bg');
+  var cv = document.getElementById('fx');
+  var ctx = cv.getContext('2d');
+  var W, H, dpr = Math.min(window.devicePixelRatio || 1, 2);
+  var baseW = 0, baseH = 0, maxScale = 1.6;
+
+  function measure() {
+    baseW = photo.offsetWidth; baseH = photo.offsetHeight;
+    if (baseW && baseH) maxScale = Math.max(1.2, Math.min(W * 0.97 / baseW, H * 0.74 / baseH));
+  }
+  function resize() {
+    W = window.innerWidth; H = window.innerHeight;
+    cv.width = W * dpr; cv.height = H * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    measure();
+  }
+  resize(); window.addEventListener('resize', resize);
+  photo.addEventListener('load', measure);
+
+  var progress = 0, started = false, done = false, pulse = 0;
+  var parts = [], tiles = [];
+  var EMO = ['💗', '❤️', '💖', '💕', '✨'];
+
+  function bgHeart() {
+    var h = document.createElement('div');
+    h.className = 'heart';
+    h.textContent = EMO[Math.floor(Math.random() * 4)];
+    h.style.left = Math.random() * 100 + 'vw';
+    h.style.fontSize = (14 + Math.random() * 26) + 'px';
+    h.style.animationDuration = (5 + Math.random() * 5) + 's';
+    bg.appendChild(h);
+    setTimeout(function () { h.remove(); }, 10500);
+  }
+  setInterval(bgHeart, 350);
+  for (var i = 0; i < 8; i++) setTimeout(bgHeart, i * 120);
+
+  function burst(x, y, n, power, grav, life) {
+    for (var i = 0; i < n; i++) {
+      var a = Math.random() * Math.PI * 2, v = (0.3 + Math.random()) * power;
+      parts.push({
+        x: x, y: y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - power * 0.2,
+        g: grav, s: 14 + Math.random() * 20, life: life * (0.6 + Math.random() * 0.6),
+        age: 0, e: EMO[Math.floor(Math.random() * EMO.length)]
+      });
+    }
+  }
+
+  function onTap(e) {
+    if (done) return;
+    started = true;
+    progress = Math.min(100, progress + TAP);
+    pulse = 1;
+    burst(e.clientX, e.clientY, 4, 130, 170, 0.9);
+    if (navigator.vibrate) { try { navigator.vibrate(15); } catch (_) {} }
+    var span = hint.firstChild;
+    if (progress < 35) span.textContent = 'עוד! עוד! 💗';
+    else if (progress < 75) span.textContent = 'היא גדלה! מהר!! 😳';
+    else span.textContent = '💥💥💥';
+    if (progress >= 100) explode();
+  }
+  document.addEventListener('pointerdown', onTap);
+  document.addEventListener('touchmove', function (e) { e.preventDefault(); }, { passive: false });
+  document.addEventListener('wheel', function (e) { e.preventDefault(); }, { passive: false });
+
+  // shatter the photo into flying tiles
+  function shatter(r) {
+    var cols = 6, rows = 8, nw = photo.naturalWidth, nh = photo.naturalHeight;
+    // photo is object-fit: cover; map displayed rect back to the source image
+    var dispAspect = r.width / r.height, imgAspect = nw / nh, sx0 = 0, sy0 = 0, sw = nw, sh = nh;
+    if (imgAspect > dispAspect) { sw = nh * dispAspect; sx0 = (nw - sw) / 2; }
+    else { sh = nw / dispAspect; sy0 = (nh - sh) / 2; }
+    var cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    var tw = r.width / cols, th = r.height / rows;
+    for (var i = 0; i < cols; i++) for (var j = 0; j < rows; j++) {
+      var x = r.left + i * tw + tw / 2, y = r.top + j * th + th / 2;
+      var dx = x - cx, dy = y - cy, d = Math.sqrt(dx * dx + dy * dy) || 1, p = 380 + Math.random() * 520;
+      tiles.push({
+        x: x, y: y, w: tw, h: th, rot: 0, vr: (Math.random() - 0.5) * 12,
+        vx: dx / d * p + (Math.random() - 0.5) * 140, vy: dy / d * p - 220 + (Math.random() - 0.5) * 140,
+        sx: sx0 + i * sw / cols, sy: sy0 + j * sh / rows, sw: sw / cols, sh: sh / rows,
+        age: 0, life: 1.6 + Math.random() * 0.5
+      });
+    }
+  }
+
+  function explode() {
+    done = true;
+    var r = photo.getBoundingClientRect();
+    var cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    shatter(r);
+    photo.style.visibility = 'hidden';
+    flash.classList.add('go');
+    burst(cx, cy, 170, 540, 280, 2.2);
+    burst(cx, cy, 60, 290, 120, 2.6);
+    if (navigator.vibrate) { try { navigator.vibrate([60, 40, 140]); } catch (_) {} }
+    hint.style.display = 'none';
+    barBox.style.display = 'none';
+    setTimeout(function () { greeting.classList.add('show'); }, 900);
+    var n = 0, t = setInterval(function () {
+      burst(Math.random() * W, H * 0.92, 10, 400, 210, 2.4);
+      if (++n > 7) clearInterval(t);
+    }, 450);
+  }
+
+  var last = performance.now();
+  function frame(now) {
+    var dt = Math.min(0.05, (now - last) / 1000); last = now;
+    if (started && !done) progress = Math.max(0, progress - DECAY * dt);
+    pulse = Math.max(0, pulse - dt * 6);
+    if (!done) {
+      bar.style.width = progress + '%';
+      var p = progress / 100;
+      var shake = p * p * 8;
+      var sx = (Math.random() - 0.5) * shake, sy = (Math.random() - 0.5) * shake;
+      var sc = 1 + (maxScale - 1) * p + pulse * 0.07;
+      var rot = (Math.random() - 0.5) * p * p * 3;
+      photo.style.transform = 'translate(-50%,-50%) translate(' + sx + 'px,' + sy + 'px) scale(' + sc + ') rotate(' + rot + 'deg)';
+    }
+    ctx.clearRect(0, 0, W, H);
+    for (var k = tiles.length - 1; k >= 0; k--) {
+      var t = tiles[k];
+      t.age += dt;
+      if (t.age > t.life) { tiles.splice(k, 1); continue; }
+      t.vy += 900 * dt; t.x += t.vx * dt; t.y += t.vy * dt; t.rot += t.vr * dt;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, 1 - Math.pow(t.age / t.life, 2));
+      ctx.translate(t.x, t.y); ctx.rotate(t.rot);
+      ctx.drawImage(photo, t.sx, t.sy, t.sw, t.sh, -t.w / 2, -t.h / 2, t.w, t.h);
+      ctx.restore();
+    }
+    for (var i = parts.length - 1; i >= 0; i--) {
+      var q = parts[i];
+      q.age += dt;
+      if (q.age > q.life) { parts.splice(i, 1); continue; }
+      q.vy += q.g * dt; q.x += q.vx * dt; q.y += q.vy * dt;
+      ctx.globalAlpha = Math.max(0, 1 - q.age / q.life);
+      ctx.font = q.s + 'px serif';
+      ctx.fillText(q.e, q.x, q.y);
+    }
+    ctx.globalAlpha = 1;
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
