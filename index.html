@@ -834,7 +834,7 @@
       kf.push({ offset: t, opacity: op,
         transform: b + 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px) rotate(' + (r0 + (r1 - r0) * e).toFixed(2) + 'deg) scale(' + sc.toFixed(3) + ')' });
     }
-    el.animate(kf, { duration: 3600, easing: 'linear', fill: 'forwards' }).onfinish = function () { el.remove(); };
+    el.animate(kf, { duration: 3900, easing: 'linear', fill: 'forwards' }).onfinish = function () { el.remove(); };
   }
   function transitionWords(total) {
     var list = WORDS.slice().sort(function () { return Math.random() - .5; }), n = Math.floor((total - 900) / 1450);
