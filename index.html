@@ -30,7 +30,15 @@
     animation: drift 14s ease-in-out infinite alternate; will-change: transform;
   }
   @keyframes drift { to { transform: translate(28px, -36px) scale(1.15); } }
-  #bg, #fx { position: fixed; inset: 0; pointer-events: none; }
+  #bg, #fx, #pics { position: fixed; inset: 0; pointer-events: none; }
+  #pics { overflow: hidden; }
+  .pic {
+    position: absolute; left: 50%; top: 50%; width: 27vw; max-width: 165px; aspect-ratio: 3 / 4; object-fit: cover;
+    border: 5px solid #fff; border-radius: 4px; background: #fff; opacity: 0; will-change: transform, opacity;
+    box-shadow: 0 10px 26px rgba(0,0,0,.5), 0 0 26px rgba(255,90,150,.45);
+    transform: translate(-50%, -50%) scale(.15) rotate(0deg);
+    transition: transform .85s cubic-bezier(.16,.9,.3,1.12), opacity .5s ease;
+  }
   #bg { overflow: hidden; }
   .heart {
     position: absolute; bottom: -60px; opacity: 0; background-size: contain; background-repeat: no-repeat;
@@ -120,7 +128,7 @@
     width: 100%; max-width: 440px; text-align: center; padding: 3.2vh 6vw 3.6vh; border-radius: 28px;
     display: flex; flex-direction: column; align-items: center; gap: 1.5vh; line-height: 1.45;
     font-size: clamp(15px, 4.1vw, 19px);
-    background: linear-gradient(165deg, rgba(90,16,58,.55), rgba(36,6,26,.6));
+    background: linear-gradient(165deg, rgba(90,16,58,.72), rgba(36,6,26,.78));
     border: 1px solid rgba(255,190,215,.35);
     -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
     box-shadow: 0 0 60px rgba(255,80,140,.35), inset 0 0 30px rgba(255,140,185,.12);
@@ -153,6 +161,7 @@
   <div class="bokeh" style="left:10%;bottom:-8%;width:50vw;height:50vw;background:radial-gradient(circle,#ff8fb8,rgba(255,143,184,0) 70%);animation-duration:16s;opacity:.4"></div>
 </div>
 <div id="bg"></div>
+<div id="pics"></div>
 <div id="stage">
   <div id="top">♡ חצי שנה שלנו ♡</div>
   <div id="photoWrap"><div id="halo"></div><img id="photo" src="photo.jpg" alt=""></div>
@@ -187,11 +196,16 @@
   var greeting = document.getElementById('greeting');
   var flash = document.getElementById('flash');
   var bg = document.getElementById('bg');
+  var pics = document.getElementById('pics');
   var sky = document.getElementById('sky');
   var cv = document.getElementById('fx');
   var ctx = cv.getContext('2d');
   var W, H, dpr = Math.min(window.devicePixelRatio || 1, 2);
   var maxScale = 1.6;
+  var PHOTOS = ["photos/p01.jpg", "photos/p02.jpg", "photos/p03.jpg", "photos/p04.jpg", "photos/p05.jpg", "photos/p06.jpg", "photos/p07.jpg", "photos/p08.jpg", "photos/p09.jpg", "photos/p10.jpg", "photos/p11.jpg", "photos/p12.jpg", "photos/p13.jpg", "photos/p14.jpg", "photos/p15.jpg", "photos/p16.jpg", "photos/p17.jpg", "photos/p18.jpg", "photos/p19.jpg", "photos/p20.jpg", "photos/p21.jpg", "photos/p22.jpg", "photos/p23.jpg", "photos/p24.jpg", "photos/p25.jpg", "photos/p26.jpg", "photos/p27.jpg", "photos/p28.jpg", "photos/p29.jpg", "photos/p30.jpg", "photos/p31.jpg", "photos/p32.jpg", "photos/p33.jpg", "photos/p34.jpg", "photos/p35.jpg", "photos/p36.jpg", "photos/p37.jpg"];
+  window.addEventListener('load', function () {
+    setTimeout(function () { PHOTOS.forEach(function (u) { var i = new Image(); i.src = u; }); }, 800);
+  });
   var PINKS = ['#ff4d8d', '#ff7aa8', '#ffa8c8', '#ff2d6f', '#ffd1e3', '#ffffff'];
 
   function measure() {
@@ -314,6 +328,32 @@
     }
   }
 
+  // photos pop out of the explosion and scatter all over the screen, then fade, forever
+  function startPics() {
+    if (!PHOTOS.length) return;
+    var order = [], live = 0;
+    function next() {
+      if (!order.length) { order = PHOTOS.slice().sort(function () { return Math.random() - .5; }); }
+      return order.pop();
+    }
+    function spawn(isBurst) {
+      if (!isBurst && live >= 8) return;
+      if (!isBurst) live++;
+      var im = document.createElement('img');
+      im.className = 'pic'; im.src = next(); im.alt = '';
+      var tx = (Math.random() - 0.5) * W * 0.78, ty = (Math.random() - 0.5) * H * 0.8, rot = (Math.random() - 0.5) * 34;
+      pics.appendChild(im);
+      requestAnimationFrame(function () { requestAnimationFrame(function () {
+        im.style.opacity = 1;
+        im.style.transform = 'translate(calc(-50% + ' + tx + 'px), calc(-50% + ' + ty + 'px)) rotate(' + rot + 'deg) scale(1)';
+      }); });
+      setTimeout(function () { im.style.opacity = 0; }, 3300 + Math.random() * 900);
+      setTimeout(function () { im.remove(); if (!isBurst) live--; }, 4600);
+    }
+    var burstN = 0, bt = setInterval(function () { spawn(true); if (++burstN >= 16) clearInterval(bt); }, 85);
+    setInterval(function () { spawn(false); }, 600);
+  }
+
   function explode() {
     done = true;
     var r = photo.getBoundingClientRect();
@@ -325,6 +365,7 @@
     burst(cx, cy, 70, 300, 120, 2.7);
     if (navigator.vibrate) { try { navigator.vibrate([60, 40, 140]); } catch (_) {} }
     barBox.style.opacity = 0;
+    setTimeout(startPics, 120);
     setTimeout(function () { greeting.classList.add('show'); }, 900);
     var n = 0, t = setInterval(function () {
       burst(Math.random() * W, H * 0.95, 12, 420, 210, 2.5);
