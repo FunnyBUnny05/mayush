@@ -566,7 +566,7 @@
   // if the owner drops a file named song.mp3 next to this page it plays instead (whole song, looped); otherwise the built-in loop
   // playlist: each track crossfades into the next during its last XF seconds, forever
   var XF = 5, stamp = '?t=' + Date.now(), musicOn = false, xfading = false, cur = 0;
-  var TRACKS = [{ url: 'song.mp3', start: 5 }, { url: 'song1.mp3', start: 0 }];
+  var TRACKS = [{ url: 'song1.mp3', start: 0 }, { url: 'song.mp3', start: 5 }];
   TRACKS.forEach(function (t, i) {
     t.el = new Audio(); t.el.preload = i === 0 ? 'auto' : 'metadata'; t.el.src = t.url + stamp; t.g = null;
     t.el.addEventListener('loadedmetadata', function () { if (t.el.currentTime < t.start && (i !== cur || !musicOn)) seekStart(t); });
