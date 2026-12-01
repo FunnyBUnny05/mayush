@@ -56,7 +56,7 @@
   #greeting {
     position: absolute; inset: 0; display: none; flex-direction: column;
     align-items: center; justify-content: center; text-align: center;
-    padding: 0 6vw; line-height: 1.5; font-size: clamp(16px, 4.4vw, 21px); gap: 1.4vh;
+    padding: 0 6vw; line-height: 1.45; font-size: clamp(15px, 4.2vw, 20px); gap: 1.6vh;
   }
   #greeting.show { display: flex; }
   #greeting > * { animation: pop .8s ease-out both; }
@@ -64,11 +64,12 @@
   #greeting > *:nth-child(3) { animation-delay: .7s; }
   #greeting > *:nth-child(4) { animation-delay: 1.05s; }
   #greeting > *:nth-child(5) { animation-delay: 1.4s; }
+  #greeting > *:nth-child(6) { animation-delay: 1.75s; }
   #greeting img {
-    width: 36vw; max-height: 22dvh; max-height: 22vh; object-fit: cover; border-radius: 16px;
+    width: 30vw; max-height: 18dvh; max-height: 18vh; object-fit: cover; border-radius: 16px;
     border: 3px solid rgba(255,255,255,.88); box-shadow: 0 0 30px 4px rgba(255,77,141,.6);
   }
-  #greeting h1 { margin: 0; font-size: clamp(30px, 9vw, 44px); text-shadow: 0 0 22px #ff4d8d; }
+  #greeting h1 { margin: 0; font-size: clamp(24px, 6.6vw, 38px); text-shadow: 0 0 22px #ff4d8d; }
   #greeting p { margin: 0; }
   @keyframes pop { 0% { opacity: 0; transform: scale(.7); } 100% { opacity: 1; transform: scale(1); } }
 </style>
@@ -81,10 +82,11 @@
   <div id="barBox"><div id="bar"></div></div>
   <div id="greeting">
     <img src="photo.jpg" alt="">
-    <h1>חצי שנה ❤️</h1>
-    <p>חצי שנה ביחד, ועדיין אף אחד מאיתנו לא למד לצלם סלפי.<br>ודווקא בתמונה הזאת אהבתי אותך הכי הרבה.</p>
-    <p>סליחה שאני לא לידך הלילה. הצבא תפס אותך, אבל הלב שלי כבר אצלך.</p>
-    <p>אוהב אותך. ועוד הרבה חצי שנים 💗</p>
+    <h1>חצי שנה שמח, יפה שלי 💗</h1>
+    <p>זאת התמונה שאת הכי יפה בה.<br>כן, גם עם הפרצוף הזה 😄</p>
+    <p>ואני תמיד מתגעגע המון, כל יום ועוד יותר בלילות כאלה.<br>מחכה כבר לפגוש אותך בבית ולתת לך את הברכה האמיתית.</p>
+    <p>אוהב אותך המון המון המון המון המון...<br>עד אין סוף ועוד טיפה ♾️</p>
+    <p>מחכה כבר לחיבוק ענק, אהבה שלי 🤗<br>ושיהיה לנו עוד הרבה חודשים ושנים ביחד 💞</p>
   </div>
 </div>
 <canvas id="fx"></canvas>
