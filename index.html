@@ -54,6 +54,12 @@
     font-size: calc(var(--w, 160px) * .17); color: #ff5c9a; text-shadow: 0 0 10px rgba(255,92,154,.8), 0 1px 0 #fff;
   }
   .toss { opacity: 0; }
+  #love { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 9; }
+  .lv { position: absolute; left: 0; top: 0; line-height: 1; white-space: nowrap; will-change: transform, opacity; text-shadow: 0 0 12px rgba(255,80,150,.9); }
+  .lw { font-weight: 800; color: #fff; padding: 4px 11px; border-radius: 99px; background: rgba(255,60,130,.55); border: 1px solid rgba(255,220,235,.7); box-shadow: 0 0 16px rgba(255,80,150,.7); text-shadow: 0 1px 4px rgba(120,0,50,.7); }
+  #mute { position: fixed; top: calc(env(safe-area-inset-top) + 10px); left: 10px; z-index: 60; width: 38px; height: 38px; border-radius: 50%;
+    border: 1px solid rgba(255,205,225,.55); background: rgba(40,6,28,.35); color: #fff; font-size: 17px; cursor: pointer; padding: 0; opacity: 0; pointer-events: none; transition: opacity .6s ease; }
+  #mute.on { opacity: .85; pointer-events: auto; }
   #backBtn {
     position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%) scale(.85); z-index: 40;
     padding: 11px 20px; border-radius: 99px; border: 1px solid rgba(255,205,225,.75); color: #fff;
@@ -66,7 +72,9 @@
   #backBtn.on { opacity: 1; pointer-events: auto; transform: translate(-50%, -50%) scale(1); animation: backPulse 1.8s ease-in-out infinite .7s; }
   @keyframes backPulse { 50% { transform: translate(-50%, -50%) scale(1.07); } }
   .pic {
-    opacity: 0;
+    position: absolute; left: 50%; top: 50%; aspect-ratio: 3 / 4; object-fit: cover;
+    border: 5px solid #fff; border-radius: 4px; background: #fff; opacity: 0; will-change: transform, opacity;
+    box-shadow: 0 10px 26px rgba(0,0,0,.5), 0 0 26px rgba(255,90,150,.45);
     transform: translate(calc(-50% + var(--tx)), calc(-50% + var(--ty))) rotate(var(--rot)) scale(1);
     animation: picpop .62s cubic-bezier(.2,.9,.3,1) both;
   }
@@ -218,6 +226,8 @@
 </div>
 <div id="pics"></div>
 <button id="backBtn" type="button">חזרה לברכה 💌</button>
+<div id="love"></div>
+<button id="mute" aria-label="music">♫</button>
 <canvas id="fx"></canvas>
 <div id="flash"></div>
 
@@ -336,12 +346,54 @@
     barBox.classList.add('on');
   }
 
+  // ---------- love pops on every tap ----------
+  var loveEl = document.getElementById('love');
+  var LOVE = ['\u{1F497}', '\u{1F495}', '\u{1F496}', '❤️', '\u{1F48C}', '\u{1F339}', '\u{1F618}', '✨', '\u{1F49E}', '\u{1F970}', '\u{1F48B}', '\u{1F98B}'];
+  var WORDS = ['אוהב אותך', 'מתגעגע', 'יפה שלי', 'אהבה שלי', 'את הכל בשבילי', 'חיבוק ענק', 'המון המון', 'שלי ❤️', 'חצי שנה!'];
+  function lovePop(x, y, word) {
+    var el = document.createElement('div');
+    el.className = 'lv' + (word ? ' lw' : '');
+    el.textContent = word || LOVE[Math.floor(Math.random() * LOVE.length)];
+    var sz = word ? 15 + Math.random() * 5 : 20 + Math.random() * 26;
+    el.style.fontSize = sz + 'px';
+    loveEl.appendChild(el);
+    var dx = (Math.random() - 0.5) * 160, rise = 120 + Math.random() * 170, r = (Math.random() - 0.5) * 50;
+    var an = el.animate([
+      { opacity: 0, transform: 'translate(' + x + 'px,' + y + 'px) translate(-50%,-50%) scale(.2) rotate(0deg)' },
+      { opacity: 1, offset: .18, transform: 'translate(' + (x + dx * .2) + 'px,' + (y - rise * .25) + 'px) translate(-50%,-50%) scale(1.25) rotate(' + (r * .4) + 'deg)' },
+      { opacity: 1, offset: .7, transform: 'translate(' + (x + dx * .7) + 'px,' + (y - rise * .8) + 'px) translate(-50%,-50%) scale(1) rotate(' + r + 'deg)' },
+      { opacity: 0, transform: 'translate(' + (x + dx) + 'px,' + (y - rise) + 'px) translate(-50%,-50%) scale(.85) rotate(' + r * 1.2 + 'deg)' }
+    ], { duration: 1100 + Math.random() * 700, easing: 'ease-out' });
+    an.onfinish = function () { el.remove(); };
+  }
+  function loveBurst(x, y, level) {
+    var n = 2 + Math.round(level * 3);
+    for (var i = 0; i < n; i++) lovePop(x + (Math.random() - .5) * 40, y + (Math.random() - .5) * 30);
+    if (Math.random() < 0.35 + level * 0.3) lovePop(x, y - 20, WORDS[Math.floor(Math.random() * WORDS.length)]);
+    for (var j = 0; j < 1 + Math.round(level * 2); j++) bgHeart();
+  }
+
+  // ---------- music (original loop, starts on the first tap) ----------
+  var song = new Audio('love.mp3'); song.loop = true; song.preload = 'auto'; song.volume = 0;
+  var muteBtn = document.getElementById('mute'), muted = false, fadeT = null;
+  function startMusic() {
+    var pr = song.play(); if (pr && pr.catch) pr.catch(function () {});
+    muteBtn.classList.add('on');
+    var v = 0; clearInterval(fadeT);
+    fadeT = setInterval(function () { v += 0.02; song.volume = muted ? 0 : Math.min(0.55, v); if (v >= 0.55) clearInterval(fadeT); }, 110);
+  }
+  muteBtn.addEventListener('pointerdown', function (e) {
+    e.stopPropagation(); muted = !muted; song.volume = muted ? 0 : 0.55; muteBtn.textContent = muted ? '\u{1F507}' : '♫';
+  });
+  document.addEventListener('visibilitychange', function () { if (document.hidden) song.pause(); else if (started && !muted) song.play().catch(function () {}); });
+
   function onTap(e) {
     if (done) return;
-    if (!started) { started = true; endPrompt(); }
+    if (!started) { started = true; endPrompt(); startMusic(); }
     progress = Math.min(100, progress + TAP);
     pulse = 1;
-    burst(e.clientX, e.clientY, 5, 140, 180, 0.95);
+    burst(e.clientX, e.clientY, 5 + Math.round(progress / 20), 140, 180, 0.95);
+    loveBurst(e.clientX, e.clientY, progress / 100);
     if (navigator.vibrate) { try { navigator.vibrate(15); } catch (_) {} }
     if (progress >= 100) explode();
   }
@@ -430,7 +482,9 @@
     }
     var baseW = Math.min(165, W * 0.27), placed = [];
     function place(cx, cy, w, rotMax, src) {
-      var im = mkFrame(src || nextSrc(), w, 'pic');
+      var im = document.createElement('img');
+      im.className = 'pic'; im.src = src || nextSrc(); im.alt = '';
+      im.style.width = w + 'px';
       im.style.setProperty('--tx', (cx - W / 2) + 'px');
       im.style.setProperty('--ty', (cy - H / 2) + 'px');
       im.style.setProperty('--rot', ((Math.random() - 0.5) * 2 * rotMax) + 'deg');
