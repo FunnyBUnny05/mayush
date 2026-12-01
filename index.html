@@ -89,6 +89,7 @@
   }
   .toss { opacity: 0; }
   #beatGlow { position: fixed; inset: 0; z-index: 8; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at 50% 50%, rgba(255,80,150,0) 35%, rgba(255,70,150,.55) 100%); }
+  #peakFlash { position: fixed; inset: 0; z-index: 31; pointer-events: none; opacity: 0; background: radial-gradient(circle at 50% 46%, rgba(255,240,248,.95) 0%, rgba(255,120,180,.6) 40%, rgba(255,60,140,0) 75%); }
   #love { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 30; }
   .lv { position: absolute; left: 0; top: 0; line-height: 1; white-space: nowrap; will-change: transform, opacity; }
   .tw { position: fixed; left: 50%; z-index: 33; width: 92vw; text-align: center; line-height: 1.15; font-weight: 900; pointer-events: none;
@@ -280,6 +281,7 @@
 </div>
 <button id="backBtn" type="button">חזרה לברכה 💌</button>
 <div id="beatGlow"></div>
+<div id="peakFlash"></div>
 <div id="love"></div>
 <button id="mute" aria-label="music">♫</button>
 <canvas id="fx"></canvas>
@@ -559,17 +561,20 @@
       // two meters on the untouched signal (before fades/mute): bass for the beat, full band for build-ups
       var lp = actx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 150;
       anLow = actx.createAnalyser(); anLow.fftSize = 512; lp.connect(anLow);
+      var hp = actx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 2000;
+      anHigh = actx.createAnalyser(); anHigh.fftSize = 512; hp.connect(anHigh);
       an = actx.createAnalyser(); an.fftSize = 1024;
       TRACKS.forEach(function (t, i) {
         var src = actx.createMediaElementSource(t.el); t.g = actx.createGain(); t.g.gain.value = i === cur ? 1 : 0;
-        src.connect(t.g); t.g.connect(gain); src.connect(lp); src.connect(an);
+        src.connect(t.g); t.g.connect(gain); src.connect(lp); src.connect(an); src.connect(hp);
       });
-      fbuf = new Float32Array(anLow.fftSize); tbuf = new Float32Array(an.fftSize);
+      fbuf = new Float32Array(anLow.fftSize); tbuf = new Float32Array(an.fftSize); hbuf = new Float32Array(anHigh.fftSize);
     } catch (_) { actx = null; gain = null; TRACKS.forEach(function (t) { t.g = null; }); }
   }
   // ---------- effects that follow the music ----------
-  var an = null, anLow = null, fbuf, tbuf, primed = false, slowLow = 0, musicT0 = 0, lastT = 0, avgLow = 0, shortR = 0, longR = 0, lastBeat = 0, lastDrop = 0, beatN = 0;
-  var BIG = ['אני אוהב אותך', 'אהבת חיי', 'שרוף עלייך', 'בובה שלי', 'אוהב עד הכוכב הכי רחוק', 'מתגעגע עד אין סוף', 'את הכל בשבילי', 'נשמה שלי', 'לנצח שלך'];
+  var an = null, anLow = null, anHigh = null, hbuf, pkS = 0, pkH = 0, pkAvg = 0, pkMax = 0, pkPrev = 0, pkRise = false, fbuf, tbuf, primed = false, slowLow = 0, musicT0 = 0, lastT = 0, avgLow = 0, shortR = 0, longR = 0, lastBeat = 0, lastDrop = 0, beatN = 0;
+  var BIG = ['שלך לתמיד', 'הכי אוהב בעולם', 'אני אוהב אותך', 'אהבת חיי', 'שרוף עלייך', 'בובה שלי', 'אוהב עד הכוכב הכי רחוק',
+    'מתגעגע עד אין סוף', 'את הכל בשבילי', 'נשמה שלי', 'לנצח ביחד', 'רק את', 'הלב שלי שלך', 'את החלום שלי'];
   var bigOrder = [];
   function pulse_() {
     var g = document.getElementById('beatGlow'); if (!g) return;
@@ -597,8 +602,10 @@
       { opacity: 0, transform: 'translate(-50%,-50%) scale(1.4)' }
     ], { duration: 2300, easing: 'ease-out', fill: 'forwards' }).onfinish = function () { el.remove(); };
     var y = H * top / 100;
-    ripple(W / 2, y, true); setTimeout(function () { ripple(W / 2, y, true); }, 160);
-    burst(W / 2, y, 55, 380, 140, 1.9);
+    ripple(W / 2, y, true); setTimeout(function () { ripple(W / 2, y, true); }, 140); setTimeout(function () { ripple(W / 2, y, true); }, 300);
+    burst(W / 2, y, 85, 430, 140, 2.1);
+    var fl = document.getElementById('peakFlash'); if (fl) fl.animate([{ opacity: 0 }, { opacity: .5, offset: .12 }, { opacity: 0 }], { duration: 650, easing: 'ease-out' });
+    for (var g2 = 0; g2 < 8; g2++) glossyHeart(W / 2 + (Math.random() - .5) * 60, y, 1);
     for (var k = 0; k < 10; k++) lovePop(W / 2 + (Math.random() - .5) * W * .8, y + (Math.random() - .5) * 120);
     for (var j = 0; j < 6; j++) bgHeart();
     if (navigator.vibrate) { try { navigator.vibrate([30, 40, 30]); } catch (_) {} }
@@ -609,19 +616,26 @@
     var dt = lastT ? Math.min(.1, (now - lastT) / 1000) : .016; lastT = now;
     if (song.paused || document.hidden || xfading) return;
     if (!anLow.getFloatTimeDomainData) return;
-    anLow.getFloatTimeDomainData(fbuf); an.getFloatTimeDomainData(tbuf);
+    anLow.getFloatTimeDomainData(fbuf); an.getFloatTimeDomainData(tbuf); anHigh.getFloatTimeDomainData(hbuf);
     var sl = 0, sq = 0, i;
     for (i = 0; i < fbuf.length; i++) sl += fbuf[i] * fbuf[i];
     for (i = 0; i < tbuf.length; i += 2) sq += tbuf[i] * tbuf[i];
-    var low = Math.sqrt(sl / fbuf.length), r = Math.sqrt(sq / (tbuf.length / 2));
-    if (!primed) { primed = true; avgLow = low; slowLow = low; shortR = r; longR = r; }
+    var sh = 0; for (i = 0; i < hbuf.length; i++) sh += hbuf[i] * hbuf[i];
+    var low = Math.sqrt(sl / fbuf.length), r = Math.sqrt(sq / (tbuf.length / 2)), hr = Math.sqrt(sh / hbuf.length);
+    if (!primed) { primed = true; avgLow = low; slowLow = low; shortR = r; longR = r; pkS = r; pkH = hr; pkAvg = r + 1.5 * hr; pkMax = 0; pkPrev = 0; }
+    // peak = loud AND bright (high, sharp) at a local maximum near the loudest the song has been lately
+    pkS += (r - pkS) * (1 - Math.exp(-dt / .3)); pkH += (hr - pkH) * (1 - Math.exp(-dt / .3));
+    var sc = pkS + 1.5 * pkH;
+    pkAvg += (sc - pkAvg) * (1 - Math.exp(-dt / 6)); pkMax = Math.max(sc, pkMax * Math.exp(-dt / 20));
+    var isPeak = pkRise && sc < pkPrev && pkPrev > pkAvg * 1.2 && pkPrev >= pkMax * .9;
+    pkRise = sc > pkPrev; pkPrev = sc;
     slowLow += (low - slowLow) * (1 - Math.exp(-dt / 8));
     avgLow += (low - avgLow) * (1 - Math.exp(-dt / .8));
     shortR += (r - shortR) * (1 - Math.exp(-dt / .25));
     longR += (r - longR) * (1 - Math.exp(-dt / 3));
     if (now - musicT0 < 2500) return;
     if (low > avgLow * 1.45 && low > Math.max(.008, slowLow * .9) && now - lastBeat > 340) { lastBeat = now; beatFx(); }
-    if (shortR > longR * 1.3 && shortR > .08 && now - lastDrop > 6000) { lastDrop = now; dropFx(); }
+    if (isPeak && now - lastDrop > 4500) { lastDrop = now; dropFx(); }
   }
   function fadeTo(v, sec) {
     if (gain) { var t = actx.currentTime; gain.gain.cancelScheduledValues(t); gain.gain.setValueAtTime(gain.gain.value, t); gain.gain.linearRampToValueAtTime(v, t + sec); }
