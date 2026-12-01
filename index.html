@@ -374,17 +374,11 @@
   }
 
   // ---------- music (original loop, starts on the first tap) ----------
-  // if the owner drops a file named song.mp3 next to this page it plays instead (first 30s, looped, soft fade); otherwise the built-in loop
-  var CLIP = 30, custom = true, song = new Audio('song.mp3'); song.loop = true; song.preload = 'auto'; song.volume = 0;
+  // if the owner drops a file named song.mp3 next to this page it plays instead (whole song, looped); otherwise the built-in loop
+  var custom = true, song = new Audio('song.mp3'); song.loop = true; song.preload = 'auto'; song.volume = 0;
   song.addEventListener('error', function () {
     if (!custom) return; custom = false; song.src = 'love.mp3';
     if (started) song.play().catch(function () {});
-  });
-  song.addEventListener('timeupdate', function () {
-    if (!custom) return;
-    if (song.currentTime >= CLIP) { song.currentTime = 0; return; }
-    if (!muted && song.currentTime > CLIP - 2.5) song.volume = Math.max(0.05, 0.55 * (CLIP - song.currentTime) / 2.5);
-    else if (!muted && song.currentTime < 2.5 && song.volume < 0.55 && !fadeT) song.volume = Math.min(0.55, song.volume + 0.04);
   });
   var muteBtn = document.getElementById('mute'), muted = false, fadeT = null;
   function startMusic() {
