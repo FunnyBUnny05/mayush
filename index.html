@@ -518,11 +518,8 @@
 
   // ---------- music (original loop, starts on the first tap) ----------
   // if the owner drops a file named song.mp3 next to this page it plays instead (whole song, looped); otherwise the built-in loop
-  var custom = true, musicOn = false, song = new Audio('song.mp3'); song.loop = true; song.preload = 'auto';
-  song.addEventListener('error', function () {
-    if (!custom || !song.getAttribute('src')) return; custom = false; song.src = 'love.mp3';
-    if (musicOn) song.play().catch(function () {});
-  });
+  var custom = true, musicOn = false, SONG_URL = 'song.mp3?t=' + Date.now(), song = new Audio(SONG_URL); song.loop = true; song.preload = 'auto';
+
   var muteBtn = document.getElementById('mute'), muted = false, actx = null, gain = null, LOUD = 0.7;
   function setupAudio() {
     if (actx) return;
@@ -542,7 +539,7 @@
   }
   function startMusic() {
     musicOn = true;
-    if (!song.getAttribute('src')) { song.src = 'song.mp3'; }
+    if (!song.getAttribute('src')) { song.src = SONG_URL; }
     setupAudio();
     if (actx && actx.state === 'suspended') actx.resume();
     if (!gain) song.volume = 0;
