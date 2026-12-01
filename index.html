@@ -820,21 +820,19 @@
     im.src = src; im.alt = ''; d.appendChild(im); return d;
   }
   function toss(src, i) {
-    // a gentle glide across the screen, like a card passed from one hand to the other: no zoom-rush, no spin
-    var w = Math.min(210, W * 0.54), el = mkFrame(src, w, 'toss');
-    el.style.zIndex = String(100 + i);                       // each new card lands on top of the last
+    // a calm filmstrip: cards slide across in a row at a constant speed, one after another, each fully visible
+    var w = Math.min(190, W * 0.47), el = mkFrame(src, w, 'toss');
+    el.style.zIndex = String(100 + i);                       // a newer card may tuck slightly over the previous one
     pics.appendChild(el);
-    var yb = ((i % 2) ? 1 : -1) * (0.05 + Math.random() * 0.07) * H, r0 = -7 - Math.random() * 3, r1 = 7 + Math.random() * 3;
-    var xs = W * 0.55, N = 48, kf = [], b = 'translate(-50%,-50%) ';
+    var SPEED = 79;                                          // px per second
+    var dist = W + w + 40, dur = dist / SPEED * 1000;
+    var yb = ((i % 2) ? 1 : -1) * 0.025 * H, rot = ((i % 2) ? 1 : -1) * (2 + Math.random() * 1.5), N = 24, kf = [], b = 'translate(-50%,-50%) ';
     for (var k = 0; k <= N; k++) {
-      var t = k / N, e = 0.5 - 0.5 * Math.cos(Math.PI * t);                   // slow at both ends of the move, never abrupt
-      var x = xs * (1 - 2 * e), y = yb - Math.sin(Math.PI * e) * 0.04 * H;    // small arc
-      var sc = 0.86 + 0.18 * Math.sin(Math.PI * e);                           // barely grows toward you in the middle
-      var op = t < 0.1 ? t / 0.1 : (t > 0.9 ? (1 - t) / 0.1 : 1);
-      kf.push({ offset: t, opacity: op,
-        transform: b + 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px) rotate(' + (r0 + (r1 - r0) * e).toFixed(2) + 'deg) scale(' + sc.toFixed(3) + ')' });
+      var t = k / N, x = dist / 2 - dist * t, y = yb + Math.sin(t * Math.PI * 2) * 4;
+      var op = t < .04 ? t / .04 : (t > .96 ? (1 - t) / .04 : 1);
+      kf.push({ offset: t, opacity: op, transform: b + 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px) rotate(' + rot.toFixed(2) + 'deg)' });
     }
-    el.animate(kf, { duration: 7200, easing: 'linear', fill: 'forwards' }).onfinish = function () { el.remove(); };
+    el.animate(kf, { duration: dur, easing: 'linear', fill: 'forwards' }).onfinish = function () { el.remove(); };
   }
   function transitionWords(total) {
     var list = WORDS.slice().sort(function () { return Math.random() - .5; }), n = Math.floor((total - 900) / 1450);
@@ -859,7 +857,7 @@
   }
   function startShow() {
     if (!PHOTOS.length) { greeting.classList.add('show'); return; }
-    var deck = PHOTOS.slice().sort(function () { return Math.random() - .5; }).slice(0, 10), GAP = 1400;   // slow, calm glide: fewer cards, each one on screen longer
+    var deck = PHOTOS.slice().sort(function () { return Math.random() - .5; }).slice(0, 9), GAP = Math.round(Math.min(190, W * 0.47) * 0.84 / 79 * 1000);   // spacing = 84% of a card -> a row with a slight overlap
     deck.forEach(function (src, i) { setTimeout(function () { toss(src, i); }, 250 + i * GAP); });
     var showT = 250 + (deck.length - 1) * GAP + 2200;
     transitionWords(showT);
