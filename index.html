@@ -88,8 +88,11 @@
     font-size: calc(var(--w, 160px) * .17); color: #ff5c9a; text-shadow: 0 0 10px rgba(255,92,154,.8), 0 1px 0 #fff;
   }
   .toss { opacity: 0; }
-  #love { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 9; }
+  #love { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 30; }
   .lv { position: absolute; left: 0; top: 0; line-height: 1; white-space: nowrap; will-change: transform, opacity; }
+  .tw { position: fixed; left: 50%; z-index: 33; width: 92vw; text-align: center; line-height: 1.15; font-weight: 900; pointer-events: none;
+    background: linear-gradient(180deg, #fff 0%, #ffe0ec 45%, #ff5c9a 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
+    filter: drop-shadow(0 0 16px rgba(255,60,140,1)) drop-shadow(0 3px 5px rgba(80,0,40,.7)); }
   .gh { position: absolute; left: 0; top: 0; background-size: contain; background-repeat: no-repeat; will-change: transform, opacity;
     filter: drop-shadow(0 0 6px rgba(255,90,160,.85)); }
   .rp { position: absolute; left: 0; top: 0; width: 80px; height: 80px; margin: -40px 0 0 -40px; border-radius: 50%; will-change: transform, opacity;
@@ -97,7 +100,7 @@
   .wd { position: absolute; left: 0; top: 0; white-space: nowrap; font-weight: 800; letter-spacing: .02em; will-change: transform, opacity;
     background: linear-gradient(180deg, #ffffff 10%, #ffd6e6 55%, #ff86b4 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
     filter: drop-shadow(0 0 10px rgba(255,70,150,.95)) drop-shadow(0 2px 3px rgba(90,0,40,.6)); }
-  .ms { position: fixed; left: 50%; top: 22%; z-index: 12; white-space: nowrap; font-weight: 900; font-size: clamp(30px, 9vw, 44px); pointer-events: none;
+  .ms { position: fixed; left: 50%; top: 22%; z-index: 32; white-space: nowrap; font-weight: 900; font-size: clamp(30px, 9vw, 44px); pointer-events: none;
     background: linear-gradient(180deg, #fff 0%, #ffe0ec 45%, #ff5c9a 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
     filter: drop-shadow(0 0 16px rgba(255,60,140,1)) drop-shadow(0 3px 5px rgba(80,0,40,.7)); }
   .lw { font-weight: 800; color: #fff; padding: 4px 11px; border-radius: 99px; background: rgba(255,60,130,.55); border: 1px solid rgba(255,220,235,.7); box-shadow: 0 0 16px rgba(255,80,150,.7); text-shadow: 0 1px 4px rgba(120,0,50,.7); }
@@ -425,7 +428,10 @@
   // ---------- love pops on every tap ----------
   var loveEl = document.getElementById('love');
   var LOVE = ['\u{1F497}', '\u{1F495}', '\u{1F496}', '❤️', '\u{1F48C}', '\u{1F339}', '\u{1F618}', '✨', '\u{1F49E}', '\u{1F970}', '\u{1F48B}', '\u{1F98B}'];
-  var WORDS = ['אוהב אותך', 'מתגעגע', 'יפה שלי', 'אהבה שלי', 'את הכל בשבילי', 'חיבוק ענק', 'המון המון', 'שלי ♥', 'חצי שנה!', 'רק את', 'לנצח'];
+  var WORDS = ['בובה שלי', 'אהבת חיי', 'שרוף עלייך', 'מתגעגע עד אין סוף', 'אוהב עד הכוכב הכי רחוק', 'יפה שלי', 'אהבה שלי',
+    'נשמה שלי', 'חיים שלי', 'את החלום שלי', 'הלב שלי שלך', 'הכי יפה בעולם', 'רק את ואני', 'מאוהב בך', 'את הבית שלי',
+    'חיבוק ענק מחכה לך', 'מתה עלייך? אני יותר', 'מאמי שלי', 'את הכל בשבילי', 'לנצח שלך', 'אוהב אותך', 'מתגעגע'];
+  var EMO = ['💗', '💖', '😍', '🥰', '🌹', '💋', '✨', '💞', '😘', '💌'];
   function lovePop(x, y, word) {
     if (loveEl.childElementCount > 60) return;
     var el = document.createElement('div');
@@ -551,8 +557,14 @@
     if (document.hidden) song.pause(); else if (musicOn) { kickMusic(); }
   });
 
+  var lastEgg = 0;
   function onTap(e) {
-    if (done) return;
+    if (done) {
+      if (e.target && e.target.closest && e.target.closest('button')) return;      // back / mute buttons do their own thing
+      var now = performance.now(); if (now - lastEgg < 70) return; lastEgg = now;
+      loveBurst(e.clientX, e.clientY, 0.65);
+      return;
+    }
     if (!gateOpened) return;
     if (!started) { started = true; endPrompt(); tapStart = performance.now(); }
     progress = Math.min(100, progress + TAP, 4 + (performance.now() - tapStart) / 1000 * MAXRATE);
@@ -640,11 +652,34 @@
     }
     el.animate(kf, { duration: 3600, easing: 'linear', fill: 'forwards' }).onfinish = function () { el.remove(); };
   }
+  function transitionWords(total) {
+    var list = WORDS.slice().sort(function () { return Math.random() - .5; }), n = Math.floor((total - 900) / 1450);
+    for (var i = 0; i < n; i++) (function (i) {
+      setTimeout(function () {
+        var txt = list[i % list.length], el = document.createElement('div'), top = (i % 2) ? 84 : 15;
+        el.className = 'tw'; el.textContent = txt; el.style.top = top + '%';
+        el.style.fontSize = Math.min(46, W * 1.55 / Math.max(6, txt.length)) + 'px';
+        document.body.appendChild(el);
+        el.animate([
+          { opacity: 0, transform: 'translate(-50%,-50%) scale(.35)' },
+          { opacity: 1, offset: .2, transform: 'translate(-50%,-50%) scale(1.12)' },
+          { opacity: 1, offset: .32, transform: 'translate(-50%,-50%) scale(1)' },
+          { opacity: 1, offset: .78, transform: 'translate(-50%,-50%) scale(1.03)' },
+          { opacity: 0, transform: 'translate(-50%,-50%) scale(1.18)' }
+        ], { duration: 1350, easing: 'ease-out', fill: 'forwards' }).onfinish = function () { el.remove(); };
+        var y = H * top / 100;
+        for (var k = 0; k < 4; k++) lovePop(W * (.15 + Math.random() * .7), y + (Math.random() - .5) * 50);
+        burst(W / 2, y, 14, 200, 160, 1.1);
+      }, 600 + i * 1450);
+    })(i);
+  }
   function startShow() {
     if (!PHOTOS.length) { greeting.classList.add('show'); return; }
     var deck = PHOTOS.slice().sort(function () { return Math.random() - .5; }).slice(0, 14), GAP = 900;
     deck.forEach(function (src, i) { setTimeout(function () { toss(src, i); }, 250 + i * GAP); });
-    setTimeout(function () { greeting.classList.add('show'); startPics(); }, 250 + (deck.length - 1) * GAP + 2200);
+    var showT = 250 + (deck.length - 1) * GAP + 2200;
+    transitionWords(showT);
+    setTimeout(function () { greeting.classList.add('show'); startPics(); }, showT);
   }
 
   function startPics() {
