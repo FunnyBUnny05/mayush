@@ -452,6 +452,14 @@
     el.style.fontSize = sz + 'px';
     loveEl.appendChild(el);
     var dx = (Math.random() - 0.5) * 160, rise = 120 + Math.random() * 170, r = (Math.random() - 0.5) * 50;
+    if (readingCard()) {                         // in the strips around the greeting: pop in place, don't float over the text
+      var cr = document.getElementById('card').getBoundingClientRect();
+      if (y < cr.top || y > cr.bottom) {
+        dx *= .35; rise = 10 + Math.random() * 8;
+        var room = y < cr.top ? cr.top - 4 : H - cr.bottom - 4;
+        sz = Math.max(14, Math.min(sz, room * .6)); el.style.fontSize = sz + 'px';
+      }
+    }
     var an = el.animate([
       { opacity: 0, transform: 'translate(' + x + 'px,' + y + 'px) translate(-50%,-50%) scale(.2) rotate(0deg)' },
       { opacity: 1, offset: .18, transform: 'translate(' + (x + dx * .2) + 'px,' + (y - rise * .25) + 'px) translate(-50%,-50%) scale(1.25) rotate(' + (r * .4) + 'deg)' },
@@ -481,18 +489,34 @@
       { opacity: 0, transform: T(mx - sway * .6, my - 120, .7, rot * 1.3) }
     ], 1300 + Math.random() * 700);
   }
+  // while the greeting is on screen to be read, words live only in the free strips above / below the card
+  function readingCard() { return greeting.classList.contains('show') && !finalScreen; }
+  function freeStrip() {
+    var r = document.getElementById('card').getBoundingClientRect();
+    var zs = [{ a: 6, b: r.top - 4 }, { a: r.bottom + 4, b: H - 6 }].filter(function (z) { return z.b - z.a >= 30; });
+    if (!zs.length) return null;
+    var tot = zs.reduce(function (s2, z) { return s2 + (z.b - z.a); }, 0), pick = Math.random() * tot, z = zs[0];
+    for (var i = 0; i < zs.length; i++) { pick -= zs[i].b - zs[i].a; if (pick <= 0) { z = zs[i]; break; } }
+    return { y: (z.a + z.b) / 2, h: z.b - z.a };
+  }
   function floatWord(x, y, txt, size) {
+    var still = false;
+    if (readingCard()) {
+      var st = freeStrip(); if (!st) return;
+      y = st.y; size = Math.min(size, st.h * .72, W * 1.6 / Math.max(5, txt.length)); still = true;
+    }
     var w = document.createElement('div'); w.className = 'wd'; w.textContent = txt; w.style.fontSize = size + 'px';
     loveEl.appendChild(w);
     var ww = w.offsetWidth || size * txt.length * .55, wh = size * 1.2;
-    var cx = Math.max(ww / 2 + 10, Math.min(W - ww / 2 - 10, x)), cy = Math.max(wh + 50, Math.min(H - wh - 70, y));
+    var cx = Math.max(ww / 2 + 10, Math.min(W - ww / 2 - 10, x)), cy = still ? y : Math.max(wh + 50, Math.min(H - wh - 70, y));
+    var k = still ? .12 : 1;   // in a strip: pop in place instead of drifting over the text
     var T = function (dy, sc) { return 'translate(' + (cx - ww / 2).toFixed(1) + 'px,' + (cy - wh / 2 + dy).toFixed(1) + 'px) scale(' + sc + ')'; };
     w.animate([
-      { opacity: 0, transform: T(18, .55) },
+      { opacity: 0, transform: T(18 * k, .55) },
       { opacity: 1, offset: .16, transform: T(0, 1.12) },
-      { opacity: 1, offset: .26, transform: T(-6, 1) },
-      { opacity: 1, offset: .7, transform: T(-46, 1) },
-      { opacity: 0, transform: T(-80, .96) }
+      { opacity: 1, offset: .26, transform: T(-6 * k, 1) },
+      { opacity: 1, offset: .7, transform: T(-46 * k, 1) },
+      { opacity: 0, transform: T(-80 * k, .96) }
     ], { duration: 1900, easing: 'ease-out', fill: 'forwards' }).onfinish = function () { w.remove(); };
   }
   function milestone(txt) {
@@ -535,7 +559,8 @@
   TRACKS.forEach(function (t, i) {
     t.el = new Audio(); t.el.preload = i === 0 ? 'auto' : 'metadata'; t.el.src = t.url + stamp; t.g = null;
     t.el.addEventListener('loadedmetadata', function () { if (t.el.currentTime < t.start && (i !== cur || !musicOn)) seekStart(t); });
-    t.el.addEventListener('ended', function () { if (i === cur && musicOn && !xfading) crossfade(); });   // safety net if the timer missed it
+    t.el.addEventListener('ended', function () { if (i === cur && musicOn && !xfading) crossfade(); });
+    t.el.addEventListener('playing', function () { t.unlocked = true; });   // safety net if the timer missed it
   });
   var song = TRACKS[0].el;
   function seekStart(t) { try { t.el.currentTime = t.start; } catch (_) {} }
@@ -545,14 +570,25 @@
     else { var from = t.el.volume, k = 0, steps = Math.max(1, Math.round(sec * 10)); clearInterval(t.vt);
       t.vt = setInterval(function () { k++; t.el.volume = Math.max(0, Math.min(1, from + (v - from) * k / steps)); if (k >= steps) clearInterval(t.vt); }, 100); }
   }
+  var xfT = null;
   function crossfade() {
     xfading = true;
     var C = TRACKS[cur], ni = (cur + 1) % TRACKS.length, N = TRACKS[ni];
     if (N.g) N.g.gain.value = 0; else N.el.volume = 0;
-    seekStart(N); playEl(N.el);
+    seekStart(N);
+    var pr = N.el.play();
+    var fail = function () {                       // next song blocked/unavailable: loop the current one instead of going silent
+      clearTimeout(xfT); ramp(N, 0, .2); N.el.pause(); seekStart(N);
+      cur = TRACKS.indexOf(C); song = C.el; seekStart(C); ramp(C, 1, 1.5); playEl(C.el);
+      xfading = false;
+    };
+    if (pr && pr.catch) pr.catch(fail);
     ramp(N, 1, XF); ramp(C, 0, XF);
     cur = ni; song = N.el; primed = false;
-    setTimeout(function () { C.el.pause(); seekStart(C); xfading = false; }, XF * 1000 + 300);
+    xfT = setTimeout(function () {
+      if (N.el.paused || N.el.currentTime < N.start + .5) { fail(); return; }   // never actually started
+      C.el.pause(); seekStart(C); xfading = false;
+    }, XF * 1000 + 300);
   }
   setInterval(function () {
     var t = TRACKS[cur], d = t.el.duration;
@@ -587,20 +623,39 @@
     var g = document.getElementById('beatGlow'); if (!g) return;
     g.animate([{ opacity: 0 }, { opacity: .55, offset: .2 }, { opacity: 0 }], { duration: 420, easing: 'ease-out' });
   }
+  var finalScreen = false, lastSentence = 0, sentN = 0;
+  function sentence(big) {
+    lastSentence = performance.now(); sentN++;
+    var txt = WORDS[Math.floor(Math.random() * WORDS.length)];
+    // keep clear of the back button in the middle
+    var y = (sentN % 2) ? H * (.12 + Math.random() * .22) : H * (.64 + Math.random() * .22);
+    floatWord(W * (.25 + Math.random() * .5), y, txt, Math.min(big ? 46 : 38, W * 1.6 / Math.max(5, txt.length)));
+    for (var k = 0; k < 3; k++) lovePop(W * (.1 + Math.random() * .8), y + (Math.random() - .5) * 60);
+  }
+  // even if the music is muted, blocked or between songs, the final screen never goes quiet
+  setInterval(function () { if (finalScreen && !document.hidden && performance.now() - lastSentence > 2600) sentence(false); }, 700);
   function beatFx() {
     beatN++; pulse_();
     if (loveEl.childElementCount > 48) return;
-    var x = W * (.08 + Math.random() * .84), y = H * (.1 + Math.random() * .8);
-    lovePop(x, y); lovePop(W * (.08 + Math.random() * .84), H * (.1 + Math.random() * .8));
-    glossyHeart(W * (.1 + Math.random() * .8), H * (.55 + Math.random() * .35), .4);
-    if (beatN % 4 === 0 && !(started && !done)) floatWord(W * (.2 + Math.random() * .6), H * (.12 + Math.random() * .7), WORDS[Math.floor(Math.random() * WORDS.length)], 28 + Math.random() * 8);
+    if (readingCard()) {                        // keep the text clear: beat sparkles only in the strips around the card
+      var st1 = freeStrip(), st2 = freeStrip();
+      if (st1) lovePop(W * (.08 + Math.random() * .84), st1.y);
+      if (st2) lovePop(W * (.08 + Math.random() * .84), st2.y);
+    } else {
+      var x = W * (.08 + Math.random() * .84), y = H * (.1 + Math.random() * .8);
+      lovePop(x, y); lovePop(W * (.08 + Math.random() * .84), H * (.1 + Math.random() * .8));
+      glossyHeart(W * (.1 + Math.random() * .8), H * (.55 + Math.random() * .35), .4);
+    }
+    if (finalScreen) { if (beatN % 2 === 0 && performance.now() - lastSentence > 900) sentence(beatN % 6 === 0); }
+    else if (beatN % 4 === 0 && !(started && !done)) floatWord(W * (.2 + Math.random() * .6), H * (.12 + Math.random() * .7), WORDS[Math.floor(Math.random() * WORDS.length)], 28 + Math.random() * 8);
   }
   function dropFx() {
     if (!bigOrder.length) bigOrder = BIG.slice().sort(function () { return Math.random() - .5; });
-    var txt = bigOrder.pop(), el = document.createElement('div'), top = (started && !done) ? 20 : 46;
+    var txt = bigOrder.pop(), el = document.createElement('div'), top = (started && !done) ? 20 : 46, maxFs = 64, strip = null;
+    if (readingCard()) { strip = freeStrip(); if (strip) { top = strip.y / H * 100; maxFs = strip.h * .72; } }
     el.className = 'tw'; el.textContent = txt; el.style.top = top + '%';
-    el.style.fontSize = Math.min(64, W * 1.8 / Math.max(5, txt.length)) + 'px';
-    document.body.appendChild(el);
+    el.style.fontSize = Math.min(maxFs, W * 1.8 / Math.max(5, txt.length)) + 'px';
+    if (!readingCard() || strip) document.body.appendChild(el);
     el.animate([
       { opacity: 0, transform: 'translate(-50%,-50%) scale(.2)' },
       { opacity: 1, offset: .14, transform: 'translate(-50%,-50%) scale(1.25)' },
@@ -613,7 +668,7 @@
     burst(W / 2, y, 85, 430, 140, 2.1);
     var fl = document.getElementById('peakFlash'); if (fl) fl.animate([{ opacity: 0 }, { opacity: .5, offset: .12 }, { opacity: 0 }], { duration: 650, easing: 'ease-out' });
     for (var g2 = 0; g2 < 8; g2++) glossyHeart(W / 2 + (Math.random() - .5) * 60, y, 1);
-    for (var k = 0; k < 10; k++) lovePop(W / 2 + (Math.random() - .5) * W * .8, y + (Math.random() - .5) * 120);
+    for (var k = 0; k < 10; k++) lovePop(W / 2 + (Math.random() - .5) * W * .8, y + (Math.random() - .5) * (readingCard() ? 20 : 120));
     for (var j = 0; j < 6; j++) bgHeart();
     if (navigator.vibrate) { try { navigator.vibrate([30, 40, 30]); } catch (_) {} }
   }
@@ -648,8 +703,22 @@
     if (gain) { var t = actx.currentTime; gain.gain.cancelScheduledValues(t); gain.gain.setValueAtTime(gain.gain.value, t); gain.gain.linearRampToValueAtTime(v, t + sec); }
     else TRACKS.forEach(function (t) { t.el.muted = v === 0; if (t === TRACKS[cur]) ramp(t, Math.min(1, v), sec); });
   }
+  // phones only let a page start a song inside a real gesture (Safari: the finger lift). Silently "touch" every
+  // waiting song during such gestures so the crossfade is allowed to start it minutes later.
+  function unlockTracks() {
+    if (!musicOn) return;
+    TRACKS.forEach(function (t) {
+      if (t === TRACKS[cur] || t.unlocked || t.unlocking || xfading) return;
+      t.unlocking = true; t.el.preload = 'auto';
+      if (t.g) t.g.gain.value = 0; else t.el.volume = 0;
+      var pr = t.el.play();
+      var ok = function () { t.unlocking = false; t.unlocked = true; if (TRACKS[cur] !== t) { t.el.pause(); seekStart(t); } };
+      if (pr && pr.then) pr.then(ok).catch(function () { t.unlocking = false; }); else ok();
+    });
+  }
   function kickMusic() {
     if (actx && actx.state === 'suspended') actx.resume();
+    unlockTracks();
     if (musicOn && song.paused && !document.hidden) playEl(song);
   }
   function startMusic() {
@@ -660,12 +729,7 @@
     if (!gain) T.el.volume = 0;
     if (T.el.readyState >= 1 && T.el.currentTime < T.start) seekStart(T);
     playEl(T.el);
-    // phones only let a page start audio inside a tap: unlock the other tracks now (silently) so the crossfade can start them later
-    TRACKS.forEach(function (t, i) {
-      if (!i) return; t.el.preload = 'auto';
-      if (t.g) t.g.gain.value = 0; else t.el.volume = 0;
-      var pr = t.el.play(); if (pr && pr.then) pr.then(function () { if (TRACKS[cur] !== t) { t.el.pause(); seekStart(t); } }).catch(function () {});
-    });
+    unlockTracks();
     fadeTo(muted ? 0 : LOUD, 4);
     musicT0 = performance.now(); requestAnimationFrame(beatLoop);
     setTimeout(function () { muteBtn.classList.add('on'); }, 1200);
@@ -863,7 +927,7 @@
       for (var r = 0; r < rows; r++) for (var c = 0; c < cols; c++) cells.push([c, r]);
       cells.sort(function () { return Math.random() - .5; });
       var i = 0, t2 = setInterval(function () {
-        if (i >= cells.length) { clearInterval(t2); setTimeout(function () { backBtn.classList.add('on'); setBgPaused(true); }, 900); return; }
+        if (i >= cells.length) { clearInterval(t2); setTimeout(function () { backBtn.classList.add('on'); setBgPaused(true); finalScreen = true; }, 900); return; }
         var cell = cells[i++];
         var cx = (cell[0] + 0.5) * W / cols + (Math.random() - .5) * 26, cy = (cell[1] + 0.5) * H / rows + (Math.random() - .5) * 26;
         place(cx, cy, sz * (0.95 + Math.random() * 0.3), 20, null, true);
@@ -873,7 +937,7 @@
   }
 
   backBtn.addEventListener('click', function (e) {
-    e.stopPropagation(); setBgPaused(false);
+    e.stopPropagation(); setBgPaused(false); finalScreen = false;
     backBtn.classList.remove('on');
     pics.style.transition = 'opacity .8s ease'; pics.style.opacity = 0;
     setTimeout(function () { pics.innerHTML = ''; pics.style.display = 'none'; }, 850);
