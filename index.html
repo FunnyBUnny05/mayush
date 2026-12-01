@@ -370,26 +370,28 @@
     var w = Math.min(a.r, b.r) - Math.max(a.l, b.l), h = Math.min(a.b, b.b) - Math.max(a.t, b.t);
     return (w > 0 && h > 0) ? w * h : 0;
   }
-  // after the explosion: a deck of photo cards is flicked out one after another
-  function toss(src) {
-    var w = Math.min(200, W * 0.42), el = document.createElement('img');
+  // after the explosion: the magician's push - cards glide straight at you, one after another, no spinning
+  function toss(src, i) {
+    var w = Math.min(190, W * 0.44), el = document.createElement('img');
     el.className = 'toss'; el.src = src; el.alt = ''; el.style.width = w + 'px';
+    el.style.zIndex = String(500 - i);                       // the older card is closer to you
     pics.appendChild(el);
-    var ang = Math.random() * Math.PI * 2, dist = Math.max(W, H) * (0.7 + Math.random() * 0.25);
-    var dx = Math.cos(ang) * dist, dy = Math.sin(ang) * dist + H * 0.12;
-    var spin = (Math.random() < .5 ? -1 : 1) * (300 + Math.random() * 420), b = 'translate(-50%,-50%) ';
-    var a = el.animate([
-      { transform: b + 'translate(0px,0px) rotate(0deg) scale(.25)', opacity: 0, offset: 0 },
-      { transform: b + 'translate(' + dx * 0.12 + 'px,' + dy * 0.12 + 'px) rotate(' + spin * 0.15 + 'deg) scale(.7)', opacity: 1, offset: .12 },
-      { transform: b + 'translate(' + dx + 'px,' + dy + 'px) rotate(' + spin + 'deg) scale(1.15)', opacity: 1, offset: 1 }
-    ], { duration: 1250, easing: 'cubic-bezier(.3,.1,.5,1)', fill: 'forwards' });
-    a.onfinish = function () { el.remove(); };
+    var side = (i % 2) ? -1 : 1, dx = side * (0.10 + Math.random() * 0.24) * W, dy = (Math.random() - 0.45) * 0.18 * H;
+    var tilt = (Math.random() - 0.5) * 8, tilt2 = (Math.random() - 0.5) * 4;
+    var s0 = 0.25, s1 = 2.3, N = 18, kf = [], b = 'translate(-50%,-50%) ';
+    for (var k = 0; k <= N; k++) {
+      var t = k / N, sc = s0 * Math.pow(s1 / s0, t), q = (sc - s0) / (s1 - s0);   // grows like something approaching
+      var op = t < 0.14 ? t / 0.14 : (t > 0.8 ? Math.max(0, (1 - t) / 0.2) : 1);
+      kf.push({ offset: t, opacity: op,
+        transform: b + 'translate(' + (dx * q).toFixed(1) + 'px,' + (dy * q).toFixed(1) + 'px) rotate(' + (tilt + tilt2 * t).toFixed(2) + 'deg) scale(' + sc.toFixed(3) + ')' });
+    }
+    el.animate(kf, { duration: 2500, easing: 'linear', fill: 'forwards' }).onfinish = function () { el.remove(); };
   }
   function startShow() {
     if (!PHOTOS.length) { greeting.classList.add('show'); return; }
-    var deck = PHOTOS.slice().sort(function () { return Math.random() - .5; }), GAP = 170;
-    deck.forEach(function (src, i) { setTimeout(function () { toss(src); }, 250 + i * GAP); });
-    setTimeout(function () { greeting.classList.add('show'); startPics(); }, 250 + deck.length * GAP + 300);
+    var deck = PHOTOS.slice().sort(function () { return Math.random() - .5; }).slice(0, 32), GAP = 330;
+    deck.forEach(function (src, i) { setTimeout(function () { toss(src, i); }, 250 + i * GAP); });
+    setTimeout(function () { greeting.classList.add('show'); startPics(); }, 250 + deck.length * GAP + 700);
   }
 
   function startPics() {
