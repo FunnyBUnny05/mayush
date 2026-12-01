@@ -32,6 +32,22 @@
   @keyframes drift { to { transform: translate(28px, -36px) scale(1.15); } }
   #bg, #fx, #pics { position: fixed; inset: 0; pointer-events: none; }
   #pics { overflow: hidden; z-index: 20; }
+  .toss {
+    position: absolute; left: 50%; top: 50%; aspect-ratio: 3 / 4; object-fit: cover; opacity: 0;
+    border: 5px solid #fff; border-radius: 5px; background: #fff; will-change: transform, opacity;
+    box-shadow: 0 14px 34px rgba(0,0,0,.55), 0 0 30px rgba(255,90,150,.5);
+  }
+  #backBtn {
+    position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%) scale(.85); z-index: 40;
+    padding: 11px 20px; border-radius: 99px; border: 1px solid rgba(255,205,225,.75); color: #fff;
+    font: 700 clamp(15px, 4.2vw, 18px) "Heebo", "Assistant", "Segoe UI", "Arial Hebrew", Arial, sans-serif;
+    background: rgba(40,6,28,.34); -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px);
+    box-shadow: 0 0 22px rgba(255,90,150,.55), inset 0 0 14px rgba(255,150,190,.2);
+    text-shadow: 0 0 10px rgba(255,90,150,.9), 0 1px 6px rgba(0,0,0,.5);
+    opacity: 0; pointer-events: none; transition: opacity .7s ease, transform .7s ease; cursor: pointer; white-space: nowrap;
+  }
+  #backBtn.on { opacity: 1; pointer-events: auto; transform: translate(-50%, -50%) scale(1); animation: backPulse 1.8s ease-in-out infinite .7s; }
+  @keyframes backPulse { 50% { transform: translate(-50%, -50%) scale(1.07); } }
   .pic {
     position: absolute; left: 50%; top: 50%; aspect-ratio: 3 / 4; object-fit: cover;
     border: 5px solid #fff; border-radius: 4px; background: #fff; opacity: 0; will-change: transform, opacity;
@@ -138,7 +154,7 @@
     -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
     box-shadow: 0 0 60px rgba(255,80,140,.35), inset 0 0 30px rgba(255,140,185,.12);
   }
-  #card { animation: cardIn .9s ease .85s both; }
+  #card { animation: cardIn .9s ease both; }
   @keyframes cardIn { from { opacity: 0; transform: scale(.93); } to { opacity: 1; transform: none; } }
   #card > * { animation: rise2 .9s cubic-bezier(.2,.8,.3,1) both; }
   #card > *:nth-child(2) { animation-delay: .4s; }
@@ -186,6 +202,7 @@
   </div>
 </div>
 <div id="pics"></div>
+<button id="backBtn" type="button">חזרה לברכה 💌</button>
 <canvas id="fx"></canvas>
 <div id="flash"></div>
 
@@ -204,6 +221,7 @@
   var flash = document.getElementById('flash');
   var bg = document.getElementById('bg');
   var pics = document.getElementById('pics');
+  var backBtn = document.getElementById('backBtn');
   var sky = document.getElementById('sky');
   var cv = document.getElementById('fx');
   var ctx = cv.getContext('2d');
@@ -338,7 +356,7 @@
   // ---------- photos ----------
   // phase 1: one photo pops every ~second, lands where it will not cover the text, and stays
   // phase 2 (after the reading time): photos pour in everywhere until the whole screen is full
-  var PHASE2_AT = 24000;   // ms after the explosion = reading time
+  var PHASE2_AT = 24000;   // ms after the greeting appears = reading time
   function textRects() {
     var rs = [], card = document.getElementById('card');
     [].forEach.call(card.querySelectorAll('h1,p,img'), function (el) {
@@ -352,6 +370,28 @@
     var w = Math.min(a.r, b.r) - Math.max(a.l, b.l), h = Math.min(a.b, b.b) - Math.max(a.t, b.t);
     return (w > 0 && h > 0) ? w * h : 0;
   }
+  // after the explosion: a deck of photo cards is flicked out one after another
+  function toss(src) {
+    var w = Math.min(200, W * 0.42), el = document.createElement('img');
+    el.className = 'toss'; el.src = src; el.alt = ''; el.style.width = w + 'px';
+    pics.appendChild(el);
+    var ang = Math.random() * Math.PI * 2, dist = Math.max(W, H) * (0.7 + Math.random() * 0.25);
+    var dx = Math.cos(ang) * dist, dy = Math.sin(ang) * dist + H * 0.12;
+    var spin = (Math.random() < .5 ? -1 : 1) * (300 + Math.random() * 420), b = 'translate(-50%,-50%) ';
+    var a = el.animate([
+      { transform: b + 'translate(0px,0px) rotate(0deg) scale(.25)', opacity: 0, offset: 0 },
+      { transform: b + 'translate(' + dx * 0.12 + 'px,' + dy * 0.12 + 'px) rotate(' + spin * 0.15 + 'deg) scale(.7)', opacity: 1, offset: .12 },
+      { transform: b + 'translate(' + dx + 'px,' + dy + 'px) rotate(' + spin + 'deg) scale(1.15)', opacity: 1, offset: 1 }
+    ], { duration: 1250, easing: 'cubic-bezier(.3,.1,.5,1)', fill: 'forwards' });
+    a.onfinish = function () { el.remove(); };
+  }
+  function startShow() {
+    if (!PHOTOS.length) { greeting.classList.add('show'); return; }
+    var deck = PHOTOS.slice().sort(function () { return Math.random() - .5; }), GAP = 170;
+    deck.forEach(function (src, i) { setTimeout(function () { toss(src); }, 250 + i * GAP); });
+    setTimeout(function () { greeting.classList.add('show'); startPics(); }, 250 + deck.length * GAP + 300);
+  }
+
   function startPics() {
     if (!PHOTOS.length) return;
     var order = [];
@@ -411,13 +451,20 @@
       for (var r = 0; r < rows; r++) for (var c = 0; c < cols; c++) cells.push([c, r]);
       cells.sort(function () { return Math.random() - .5; });
       var i = 0, t2 = setInterval(function () {
-        if (i >= cells.length) { clearInterval(t2); return; }
+        if (i >= cells.length) { clearInterval(t2); setTimeout(function () { backBtn.classList.add('on'); }, 900); return; }
         var cell = cells[i++];
         var cx = (cell[0] + 0.5) * W / cols + (Math.random() - .5) * 26, cy = (cell[1] + 0.5) * H / rows + (Math.random() - .5) * 26;
         place(cx, cy, sz * (0.95 + Math.random() * 0.3), 20);
       }, 120);
     }, PHASE2_AT);
   }
+
+  backBtn.addEventListener('click', function (e) {
+    e.stopPropagation();
+    backBtn.classList.remove('on');
+    pics.style.transition = 'opacity .8s ease'; pics.style.opacity = 0;
+    setTimeout(function () { pics.innerHTML = ''; pics.style.display = 'none'; }, 850);
+  });
 
   function explode() {
     done = true;
@@ -430,8 +477,7 @@
     burst(cx, cy, 70, 300, 120, 2.7);
     if (navigator.vibrate) { try { navigator.vibrate([60, 40, 140]); } catch (_) {} }
     barBox.style.opacity = 0;
-    greeting.classList.add('show');
-    startPics();
+    startShow();
     var n = 0, t = setInterval(function () {
       burst(Math.random() * W, H * 0.95, 12, 420, 210, 2.5);
       if (++n > 8) clearInterval(t);
