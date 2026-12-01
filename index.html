@@ -29,7 +29,30 @@
   #sky, #bg { opacity: 0; transition: opacity 1.6s ease; }
   #photoWrap, #prompt, #top, #ringBox { opacity: 0; transition: opacity 1.2s ease .5s, transform 1.4s cubic-bezier(.2,.8,.3,1) .5s; }
   #photoWrap { transform: scale(.9); }
-  body.ready #sky, body.ready #bg { opacity: 1; }
+  body.lit #sky, body.lit #bg { opacity: 1; }
+  /* ---------- envelope gate: the first tap that is allowed to start the music ---------- */
+  #gate { position: fixed; inset: 0; z-index: 70; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px;
+    opacity: 0; transition: opacity 1.4s ease; cursor: pointer; }
+  body.lit #gate { opacity: 1; }
+  #gate.open { opacity: 0 !important; pointer-events: none; transition: opacity 1.1s ease .55s; }
+  .env { position: relative; width: min(58vw, 250px); aspect-ratio: 1.45; perspective: 700px; animation: envFloat 3.2s ease-in-out infinite;
+    filter: drop-shadow(0 0 26px rgba(255,90,150,.65)) drop-shadow(0 16px 26px rgba(0,0,0,.45)); }
+  @keyframes envFloat { 50% { transform: translateY(-9px) rotate(-1.5deg); } }
+  .env .body { position: absolute; inset: 0; border-radius: 10px; background: linear-gradient(160deg, #fff4f8, #ffd3e3 60%, #ffb5cf); overflow: hidden; }
+  .env .body::before, .env .body::after { content: ""; position: absolute; bottom: 0; width: 62%; height: 100%; background: linear-gradient(160deg, #ffe7f0, #ffc4da); }
+  .env .body::before { left: 0; clip-path: polygon(0 0, 100% 100%, 0 100%); }
+  .env .body::after { right: 0; clip-path: polygon(100% 0, 100% 100%, 0 100%); }
+  .env .flap { position: absolute; left: 0; right: 0; top: 0; height: 62%; transform-origin: 50% 0; z-index: 2;
+    background: linear-gradient(180deg, #ffd9e7, #ffb3cd); clip-path: polygon(0 0, 100% 0, 50% 100%); transition: transform .9s cubic-bezier(.5,0,.3,1); }
+  .env .seal { position: absolute; left: 50%; top: 58%; z-index: 3; transform: translate(-50%, -50%); font-size: min(12vw, 50px); line-height: 1;
+    filter: drop-shadow(0 2px 4px rgba(150,0,60,.5)); animation: sealBeat 1.5s ease-in-out infinite; transition: opacity .3s ease; }
+  @keyframes sealBeat { 0%,100% { transform: translate(-50%, -50%) scale(1); } 15% { transform: translate(-50%, -50%) scale(1.16); } 30% { transform: translate(-50%, -50%) scale(1); } 45% { transform: translate(-50%, -50%) scale(1.1); } }
+  #gate.open .flap { transform: rotateX(180deg); }
+  #gate.open .seal { opacity: 0; }
+  #gate.open .env { animation: none; transform: scale(1.12); transition: transform 1.2s ease; }
+  .gt1 { font-size: clamp(26px, 7.6vw, 36px); font-weight: 800; color: #fff; text-shadow: 0 0 18px rgba(255,90,150,.95), 0 2px 8px rgba(0,0,0,.4); }
+  .gt2 { margin-top: -12px; font-size: clamp(15px, 4.2vw, 19px); color: #ffd1e3; letter-spacing: .06em; animation: breatheTxt 2.2s ease-in-out infinite; }
+  @keyframes breatheTxt { 50% { opacity: .45; } }
   body.ready #photoWrap, body.ready #top, body.ready #ringBox { opacity: 1; transform: none; }
   body.ready #prompt { opacity: 1; transition-delay: 1.1s; }
   body.ready #prompt.gone { opacity: 0; transition-delay: 0s; }
@@ -236,6 +259,11 @@
   </div>
 </div>
 <div id="pics"></div>
+<div id="gate" role="button" aria-label="open">
+  <div class="env"><div class="body"></div><div class="flap"></div><div class="seal">💗</div></div>
+  <div class="gt1">יש לך הפתעה 💌</div>
+  <div class="gt2">לחצי כדי לפתוח</div>
+</div>
 <button id="backBtn" type="button">חזרה לברכה 💌</button>
 <div id="love"></div>
 <button id="mute" aria-label="music">♫</button>
@@ -264,19 +292,30 @@
   var W, H, dpr = Math.min(window.devicePixelRatio || 1, 2);
   var maxScale = 1.6;
   var PHOTOS = ["photos/p01.jpg", "photos/p02.jpg", "photos/p03.jpg", "photos/p04.jpg", "photos/p05.jpg", "photos/p06.jpg", "photos/p07.jpg", "photos/p08.jpg", "photos/p09.jpg", "photos/p10.jpg", "photos/p11.jpg", "photos/p12.jpg", "photos/p13.jpg", "photos/p14.jpg", "photos/p15.jpg", "photos/p16.jpg", "photos/p17.jpg", "photos/p18.jpg", "photos/p19.jpg", "photos/p20.jpg", "photos/p21.jpg", "photos/p22.jpg", "photos/p23.jpg", "photos/p24.jpg", "photos/p25.jpg", "photos/p26.jpg", "photos/p27.jpg", "photos/p28.jpg", "photos/p29.jpg", "photos/p30.jpg", "photos/p31.jpg", "photos/p32.jpg", "photos/p33.jpg", "photos/p34.jpg", "photos/p35.jpg", "photos/p36.jpg", "photos/p37.jpg"];
-  var readyDone = false;
-  function goReady() {
-    if (readyDone) return; readyDone = true;
-    requestAnimationFrame(function () { requestAnimationFrame(function () { document.body.classList.add('ready'); }); });
-    // after the opening has played: load the song, then trickle the photos in a few at a time
+  var litDone = false, gateOpened = false, gateEl = document.getElementById('gate');
+  function goLit() {
+    if (litDone) return; litDone = true;
+    requestAnimationFrame(function () { requestAnimationFrame(function () { document.body.classList.add('lit'); }); });
+  }
+  if (photo.complete && photo.naturalWidth) goLit(); else { photo.addEventListener('load', goLit); photo.addEventListener('error', goLit); }
+  setTimeout(goLit, 2500);
+  function openGate(e) {
+    if (e) { e.stopPropagation(); if (e.cancelable) e.preventDefault(); }
+    if (gateOpened) return; gateOpened = true;
+    startMusic();                                            // this tap is the user gesture phones require for sound
+    gateEl.classList.add('open');
+    if (navigator.vibrate) { try { navigator.vibrate(20); } catch (_) {} }
+    setTimeout(function () { burst(W / 2, H / 2, 40, 260, 140, 1.8); }, 450);
+    setTimeout(function () { document.body.classList.add('ready'); }, 900);
+    setTimeout(function () { gateEl.style.display = 'none'; }, 1800);
+    // photos trickle in a few at a time once the scene is up
     setTimeout(function () {
-      song.src = 'song.mp3'; song.load();
       var q = PHOTOS.slice();
       (function next() { for (var k = 0; k < 4 && q.length; k++) { var im = new Image(); im.decoding = 'async'; im.src = q.shift(); } if (q.length) setTimeout(next, 250); })();
-    }, 1800);
+    }, 2200);
   }
-  if (photo.complete && photo.naturalWidth) goReady(); else { photo.addEventListener('load', goReady); photo.addEventListener('error', goReady); }
-  setTimeout(goReady, 2500);
+  gateEl.addEventListener('pointerdown', openGate);
+  gateEl.addEventListener('pointerup', function () { kickMusic(); });   // Safari counts the finger lift as the trusted gesture
   var PINKS = ['#ff4d8d', '#ff7aa8', '#ffa8c8', '#ff2d6f', '#ffd1e3', '#ffffff', '#ff9ec0', '#ffcf9e'];
 
   function measure() {
@@ -401,10 +440,10 @@
 
   // ---------- music (original loop, starts on the first tap) ----------
   // if the owner drops a file named song.mp3 next to this page it plays instead (whole song, looped); otherwise the built-in loop
-  var custom = true, song = new Audio(); song.loop = true; song.preload = 'auto';
+  var custom = true, musicOn = false, song = new Audio('song.mp3'); song.loop = true; song.preload = 'auto';
   song.addEventListener('error', function () {
     if (!custom || !song.getAttribute('src')) return; custom = false; song.src = 'love.mp3';
-    if (started) song.play().catch(function () {});
+    if (musicOn) song.play().catch(function () {});
   });
   var muteBtn = document.getElementById('mute'), muted = false, actx = null, gain = null, LOUD = 0.7;
   function setupAudio() {
@@ -421,27 +460,29 @@
   }
   function kickMusic() {
     if (actx && actx.state === 'suspended') actx.resume();
-    if (started && song.paused && !document.hidden) { var pr = song.play(); if (pr && pr.catch) pr.catch(function () {}); }
+    if (musicOn && song.paused && !document.hidden) { var pr = song.play(); if (pr && pr.catch) pr.catch(function () {}); }
   }
   function startMusic() {
+    musicOn = true;
     if (!song.getAttribute('src')) { song.src = 'song.mp3'; }
     setupAudio();
     if (actx && actx.state === 'suspended') actx.resume();
     if (!gain) song.volume = 0;
     var pr = song.play(); if (pr && pr.catch) pr.catch(function () {});
-    fadeTo(muted ? 0 : LOUD, 6);                      // starts almost silent and swells over ~6s
+    fadeTo(muted ? 0 : LOUD, 7);                      // starts almost silent and swells over ~6s
     setTimeout(function () { muteBtn.classList.add('on'); }, 1200);
   }
   muteBtn.addEventListener('pointerdown', function (e) {
     e.stopPropagation(); muted = !muted; fadeTo(muted ? 0 : LOUD, 0.6); muteBtn.textContent = muted ? '\u{1F507}' : '\u266b';
   });
   document.addEventListener('visibilitychange', function () {
-    if (document.hidden) song.pause(); else if (started) { kickMusic(); }
+    if (document.hidden) song.pause(); else if (musicOn) { kickMusic(); }
   });
 
   function onTap(e) {
     if (done) return;
-    if (!started) { started = true; endPrompt(); startMusic(); }
+    if (!gateOpened) return;
+    if (!started) { started = true; endPrompt(); }
     progress = Math.min(100, progress + TAP);
     pulse = 1;
     burst(e.clientX, e.clientY, 5 + Math.round(progress / 20), 140, 180, 0.95);
