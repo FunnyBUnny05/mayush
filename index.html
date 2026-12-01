@@ -70,8 +70,7 @@
     animation: drift 14s ease-in-out infinite alternate; will-change: transform;
   }
   @keyframes drift { to { transform: translate(28px, -36px) scale(1.15); } }
-  #bg, #fx, #pics, #picsBack { position: fixed; inset: 0; pointer-events: none; }
-  #picsBack { overflow: hidden; }
+  #bg, #fx, #pics { position: fixed; inset: 0; pointer-events: none; }
   #pics { overflow: hidden; z-index: 20; }
   /* romantic photo frame: blush gradient card, soft rose glow, heart stamp + corner heart */
   .frm {
@@ -271,7 +270,6 @@
   <div class="bokeh" style="left:10%;bottom:-8%;width:50vw;height:50vw;background:radial-gradient(circle,#ff8fb8,rgba(255,143,184,0) 70%);animation-duration:16s;opacity:.4"></div>
 </div>
 <div id="bg"></div>
-<div id="picsBack"></div>
 <div id="stage">
   <div id="top">♡ חצי שנה שלנו ♡</div>
   <div id="photoWrap"><div id="halo"></div><img id="photo" src="photo.jpg" alt=""></div>
@@ -887,7 +885,7 @@
       return order.pop();
     }
     var baseW = Math.min(165, W * 0.27), placed = [];
-    function place(cx, cy, w, rotMax, src, quiet, layer) {
+    function place(cx, cy, w, rotMax, src, quiet) {
       var im = document.createElement('img');
       im.className = 'pic'; im.src = src || nextSrc(); im.alt = '';
       im.style.width = w + 'px';
@@ -895,34 +893,43 @@
       im.style.setProperty('--ty', (cy - H / 2) + 'px');
       im.style.setProperty('--rot', ((Math.random() - 0.5) * 2 * rotMax) + 'deg');
       if (quiet) im.classList.add('lite');
-      (layer || pics).appendChild(im);
+      pics.appendChild(im);
       if (quiet) return;
       burst(cx, cy, 9, 230, 220, 0.8);
       if (navigator.vibrate) { try { navigator.vibrate(12); } catch (_) {} }
     }
-    // ---- phase 1: photos pile up behind the greeting card, spread over the whole screen (never covering the text)
-    var back = document.getElementById('picsBack'), centers = [], t1;
-    function phase1() {
-      var g = greeting.getBoundingClientRect(), card = document.getElementById('card');
-      var cw = card.offsetWidth, ch = card.offsetHeight, gx = g.left + g.width / 2, gy = g.top + g.height / 2;
-      var cardR = { l: gx - cw / 2, r: gx + cw / 2, t: gy - ch / 2, b: gy + ch / 2 };
-      var w = baseW * (0.95 + Math.random() * 0.3), h = w * 4 / 3, best = null;
-      for (var k = 0; k < 40; k++) {
-        var cx = w * 0.3 + Math.random() * (W - w * 0.6), cy = h * 0.3 + Math.random() * (H - h * 0.6);
-        var me = { l: cx - w / 2, r: cx + w / 2, t: cy - h / 2, b: cy + h / 2 };
-        var vis = 1 - overlapArea(me, cardR) / (w * h);          // how much of it peeks out from behind the card
-        if (vis < 0.4) continue;
-        var d = 1e9;
-        for (var j = 0; j < centers.length; j++) d = Math.min(d, Math.hypot(cx - centers[j][0], cy - centers[j][1]));
-        var score = Math.min(d, w * 1.6) * (0.5 + vis);          // far from the others, but a pile is fine once the screen is covered
-        if (!best || score > best.score) best = { score: score, cx: cx, cy: cy };
+    // ---- phase 1
+    var texts = [], t1;
+    function spot() {
+      var scales = [1, .82, .66], best = null;
+      for (var si = 0; si < scales.length; si++) {
+        var w = baseW * scales[si], h = w * 4 / 3, pad = 12;
+        for (var k = 0; k < 45; k++) {
+          var cx = w * 0.35 + Math.random() * (W - w * 0.7), cy = h * 0.35 + Math.random() * (H - h * 0.7);
+          var me = { l: cx - w / 2 - pad, r: cx + w / 2 + pad, t: cy - h / 2 - pad, b: cy + h / 2 + pad };
+          var bad = 0, i2;
+          for (i2 = 0; i2 < texts.length; i2++) {
+            var tr = texts[i2];
+            bad += overlapArea(me, { l: tr.left - 8, r: tr.right + 8, t: tr.top - 22, b: tr.bottom + 22 });
+          }
+          var crowd = 0;
+          for (i2 = 0; i2 < placed.length; i2++) crowd += overlapArea(me, placed[i2]) / (w * h);
+          var score = bad * 50 + crowd * 400 - si * 5;
+          if (!best || score < best.score) best = { score: score, cx: cx, cy: cy, w: w, rect: me, bad: bad };
+          if (bad === 0 && crowd < 0.3) return best;
+        }
       }
-      if (best) { centers.push([best.cx, best.cy]); place(best.cx, best.cy, w, 16, null, false, back); }
+      return best;
+    }
+    function phase1() {
+      texts = textRects();
+      var sp = spot();
+      if (sp) { place(sp.cx, sp.cy, sp.w, 16); placed.push(sp.rect); }
     }
     var n1 = 0;
     setTimeout(function () {
       phase1();
-      t1 = setInterval(function () { phase1(); if (++n1 > 40) clearInterval(t1); }, 800);
+      t1 = setInterval(function () { phase1(); if (++n1 > 40) clearInterval(t1); }, 1100);
     }, 500);
     // ---- phase 2: fill the whole screen
     setTimeout(function () {
